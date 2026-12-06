@@ -31,6 +31,7 @@ square) as the structural template, then splice in the user's logo:
     5. Write it back as Streamer_Mode.swatchbin in both atlases.
 """
 
+import argparse
 import shutil
 import struct
 import subprocess
@@ -50,33 +51,42 @@ ANTHEM_NORMAL = MEDIA_DIR / "Anthem.zip"
 ANTHEM_HIRES  = MEDIA_DIR / "HiRes" / "Anthem.zip"
 
 TARGET = "HUD/RadioLogos/Streamer_Mode.swatchbin"
-# Structural template: a stock logo with a clean 140-byte single-mip layout
-# and a near-square aspect ratio (210x180 / 420x360, ~1.17).
-TEMPLATE = "HUD/RadioLogos/Epitaph_Records.swatchbin"
+# Structural template candidates in priority order: Gacha_City_Radio matches 2.17:1
+# widescreen decals (269x124 / 538x248); fallback to Streamer_Mode (196x104 / 392x208).
+TEMPLATE = "HUD/RadioLogos/Gacha_City_Radio.swatchbin"
+FALLBACK_TEMPLATE = "HUD/RadioLogos/Streamer_Mode.swatchbin"
 
 DDS_HEADER_SIZE       = 4 + 124   # 'DDS ' + DDS_HEADER
 DDS_HEADER_DXT10_SIZE = 20        # DDS_HEADER_DXT10 (present for BC7)
 
 # Fraction of the texture frame the logo content should occupy. <1 leaves a
-# transparent margin so the logo renders a bit smaller in-game.
-LOGO_SCALE = 0.87
+# subtle transparent margin inside the HUD radio wheel carrier.
+LOGO_SCALE = 0.96
 # Per-axis tweak. Keep 1.0/1.0 to preserve the source aspect (a text logo
-# must not be distorted); adjust only to pre-compensate game-side stretching.
-LOGO_W_FACTOR = 0.93
+# must not be distorted).
+LOGO_W_FACTOR = 1.00
 LOGO_H_FACTOR = 1.00
 
 
-def find_texconv() -> Path:
-    candidate = REPO_ROOT / "texconv.exe"
-    if candidate.exists():
-        return candidate
+def find_texconv(explicit: str | None = None) -> Path:
+    if explicit:
+        p = Path(explicit)
+        if p.exists():
+            return p
+        sys.exit(f"Explicit texconv.exe not found: {p}")
+    for candidate in (
+        REPO_ROOT / "texconv.exe",
+        REPO_ROOT.parent / "toolchain" / "texconv.exe",
+    ):
+        if candidate.exists():
+            return candidate
     found = shutil.which("texconv") or shutil.which("texconv.exe")
     if found:
         return Path(found)
     sys.exit(
         "texconv.exe not found.\n"
         "Download from https://github.com/microsoft/DirectXTex/releases/latest/download/texconv.exe\n"
-        f"and place it at {candidate}"
+        f"and place it at {REPO_ROOT / 'texconv.exe'}"
     )
 
 
@@ -146,15 +156,12 @@ def png_to_bc7_single_mip(png_path: Path, w: int, h: int, texconv: Path) -> byte
     return dds[DDS_HEADER_SIZE + DDS_HEADER_DXT10_SIZE:]
 
 
-def rebuild_from_template(template: bytes, new_bc7: bytes) -> bytes:
+def rebuild_from_template(template: bytes, new_bc7: bytes) -> bytes | None:
     """Template header (140B) + new single-mip BC7 payload of identical length."""
     _, _, header_size = swatchbin_dims(template)
     template_payload = len(template) - header_size
     if template_payload != len(new_bc7):
-        sys.exit(
-            f"payload size mismatch: template expects {template_payload}, "
-            f"got {len(new_bc7)} — dimensions must match the template exactly."
-        )
+        return None
     header = bytearray(template[:header_size])
     # Total-file-size field at offset 12 stays the same (identical payload size),
     # but rewrite it defensively.
@@ -182,30 +189,61 @@ def update_zip(zip_path: Path, entry: str, data: bytes, template_info: zipfile.Z
 
 
 def main() -> None:
-    if len(sys.argv) < 2:
-        sys.exit(f"Usage: python {sys.argv[0]} path/to/logo.png")
-    png_path = Path(sys.argv[1])
+    parser = argparse.ArgumentParser(
+        description="Convert a PNG logo into Streamer_Mode.swatchbin inside Anthem.zip atlases."
+    )
+    parser.add_argument("logo", help="Path to source PNG logo")
+    parser.add_argument(
+        "--media-dir",
+        default=str(MEDIA_DIR),
+        help="Directory containing Anthem.zip and HiRes/Anthem.zip",
+    )
+    parser.add_argument("--texconv", default=None, help="Path to texconv.exe")
+    parser.add_argument(
+        "--template",
+        default=None,
+        help="Preferred template swatchbin entry inside Anthem.zip",
+    )
+    args = parser.parse_args()
+
+    png_path = Path(args.logo)
     if not png_path.exists():
         sys.exit(f"File not found: {png_path}")
 
-    texconv = find_texconv()
+    media_dir = Path(args.media_dir)
+    texconv = find_texconv(args.texconv)
     print(f"Using texconv: {texconv}")
 
-    for zip_path in (ANTHEM_NORMAL, ANTHEM_HIRES):
+    candidates = [args.template] if args.template else [TEMPLATE, FALLBACK_TEMPLATE]
+
+    for zip_path in (media_dir / "Anthem.zip", media_dir / "HiRes" / "Anthem.zip"):
         if not zip_path.exists():
             print(f"Warning: {zip_path} not found, skipping.")
             continue
+
         with zipfile.ZipFile(zip_path, "r") as z:
-            if TEMPLATE not in z.namelist():
-                sys.exit(f"template {TEMPLATE} not found in {zip_path.name}")
-            template = z.read(TEMPLATE)
-            tinfo = z.getinfo(TEMPLATE)
+            names = set(z.namelist())
+            swatch = None
+            used_tpl = None
+            for tpl in candidates:
+                if tpl not in names:
+                    continue
+                template = z.read(tpl)
+                tinfo = z.getinfo(tpl)
+                w, h, hdr = swatchbin_dims(template)
+                print(f"\nProcessing {zip_path.name} with template {tpl} ({w}x{h}, header {hdr})...")
+                new_bc7 = png_to_bc7_single_mip(png_path, w, h, texconv)
+                swatch = rebuild_from_template(template, new_bc7)
+                if swatch is not None:
+                    used_tpl = tpl
+                    break
+                print(
+                    f"  Payload size mismatch for {tpl} "
+                    f"(expected {len(template) - hdr}, got {len(new_bc7)}); trying fallback..."
+                )
 
-        w, h, hdr = swatchbin_dims(template)
-        print(f"\nProcessing {zip_path.name}  (template {w}x{h}, header {hdr})…")
-
-        new_bc7 = png_to_bc7_single_mip(png_path, w, h, texconv)
-        swatch  = rebuild_from_template(template, new_bc7)
+        if swatch is None or used_tpl is None:
+            sys.exit(f"Failed to match any template in {zip_path.name}")
         update_zip(zip_path, TARGET, swatch, tinfo)
 
     print("\nDone! Rebuild/copy the mod and the new logo will be included.")

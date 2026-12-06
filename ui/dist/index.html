@@ -1674,7 +1674,7 @@ winget install DenoLand.Deno</code></pre>
             </button>
           </h3>
           <div class="faq-body" id="faq-panel-4" aria-labelledby="faq-btn-4" hidden>
-            Yes. Open <code>http://[your-PC-IP]:8420</code> on any device on the same Wi-Fi network (run <code>ipconfig</code> on Windows to check your local IPv4 address). You can also enable <strong>Quick Station Skip</strong> in Equalizer settings to switch away and back from KuroWave in-game within 1 second to advance tracks.
+            Yes. Open <code id="faq-lan-url">http://[your-PC-IP]:8420</code> on any device on the same Wi-Fi network (do not type <code>localhost:8420</code> on a phone). If your phone cannot connect, run <code>Allow_Phone_Remote_8420.bat</code> as Administrator in the game folder. You can also enable <strong>Quick Station Skip</strong> in Equalizer settings to switch away and back from KuroWave in-game within 1 second to advance tracks.
           </div>
         </div>
 
@@ -1692,7 +1692,18 @@ winget install DenoLand.Deno</code></pre>
 
       </div>
 
-      <aside class="panel credits-card" aria-label="License and Upstream Credits">
+      <aside class="panel credits-card" aria-label="Phone Remote and Credits">
+        <div style="padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--border-subtle);">
+          <h3 class="section-heading">Phone Remote (Same Wi-Fi / LAN)</h3>
+          <p style="margin:6px 0 10px;color:var(--text-secondary);font-size:13.5px;">
+            Open this URL on your phone on the same Wi-Fi. Do not type <code>localhost:8420</code> on a phone.
+          </p>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <code id="lan-remote-url" style="padding:8px 12px;border-radius:6px;background:var(--bg-well);border:1px solid var(--border-subtle);color:var(--text-primary);font-family:var(--font-mono);font-size:13.5px;">http://[your-PC-IP]:8420</code>
+            <button type="button" class="btn-tactile" id="copy-lan-url-btn" style="min-height:44px;" disabled>Copy URL</button>
+          </div>
+        </div>
+
         <h3 class="section-heading">Open-Source Credits &amp; License</h3>
         <p>
           <strong>KuroWave</strong> by <strong>clovve</strong> is released under <strong>GPLv3</strong>, built upon the upstream
@@ -2532,6 +2543,18 @@ function renderSettingsPage() {
   wireDynamicConfigInputs(grid);
 }
 
+function renderLanUrl() {
+  const lanIp = state?.network?.lan_ip || "";
+  const port = state?.network?.port || 8420;
+  const url = lanIp ? `http://${lanIp}:${port}` : `http://[your-PC-IP]:${port}`;
+  const el = $("#lan-remote-url");
+  const faqEl = $("#faq-lan-url");
+  if (el && el.textContent !== url) el.textContent = url;
+  if (faqEl && faqEl.textContent !== url) faqEl.textContent = url;
+  const copyBtn = $("#copy-lan-url-btn");
+  if (copyBtn) copyBtn.disabled = !lanIp;
+}
+
 function renderAll() {
   renderHeaderTelemetry();
   renderNowPlaying();
@@ -2539,6 +2562,7 @@ function renderAll() {
   renderChannelGrid();
   renderSourceWell();
   renderQuickEqAndDsp();
+  renderLanUrl();
   if (activeView === "eq") renderEqPage();
 }
 
@@ -2610,6 +2634,29 @@ function wireEvents() {
 
   $("#warn-dismiss-btn").addEventListener("click", () => {
     $("#warn-banner").hidden = true;
+  });
+
+  $("#copy-lan-url-btn").addEventListener("click", async () => {
+    const txt = $("#lan-remote-url").textContent || "";
+    if (!txt || txt.includes("[your-PC-IP]")) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(txt);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = txt;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      toast("Phone Remote URL copied");
+    } catch {
+      toast("Could not copy URL automatically", true);
+    }
   });
 
   // Transport buttons

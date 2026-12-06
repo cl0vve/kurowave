@@ -19,6 +19,7 @@
 #include <atomic>
 #include <cctype>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -354,6 +355,54 @@ bool serve_file(SOCKET client, const std::filesystem::path& file) {
     return true;
 }
 
+std::string detect_lan_ipv4() {
+    auto is_usable = [](const char* ip) {
+        if (!ip || !*ip) return false;
+        std::string_view sv{ip};
+        return sv != "0.0.0.0" && !sv.starts_with("127.");
+    };
+
+    SOCKET s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s != INVALID_SOCKET) {
+        sockaddr_in remote{};
+        remote.sin_family = AF_INET;
+        remote.sin_port   = htons(80);
+        inet_pton(AF_INET, "8.8.8.8", &remote.sin_addr);
+        if (connect(s, reinterpret_cast<const sockaddr*>(&remote), sizeof(remote)) == 0) {
+            sockaddr_in local{};
+            int len = sizeof(local);
+            if (getsockname(s, reinterpret_cast<sockaddr*>(&local), &len) == 0) {
+                char buf[INET_ADDRSTRLEN]{};
+                if (inet_ntop(AF_INET, &local.sin_addr, buf, sizeof(buf)) && is_usable(buf)) {
+                    closesocket(s);
+                    return std::string{buf};
+                }
+            }
+        }
+        closesocket(s);
+    }
+
+    char host[256]{};
+    if (gethostname(host, sizeof(host)) == 0) {
+        addrinfo hints{};
+        hints.ai_family = AF_INET;
+        addrinfo* res   = nullptr;
+        if (getaddrinfo(host, nullptr, &hints, &res) == 0 && res) {
+            for (addrinfo* p = res; p; p = p->ai_next) {
+                if (p->ai_family != AF_INET) continue;
+                auto* sin = reinterpret_cast<sockaddr_in*>(p->ai_addr);
+                char buf[INET_ADDRSTRLEN]{};
+                if (inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf)) && is_usable(buf)) {
+                    freeaddrinfo(res);
+                    return std::string{buf};
+                }
+            }
+            freeaddrinfo(res);
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 struct HttpServer::Impl {
@@ -361,13 +410,16 @@ struct HttpServer::Impl {
     fmod_bridge::DSPBridge& bridge;
     ConfigStore& store;
     std::filesystem::path ui_dist;
+    mutable std::mutex net_mu;
+    uint16_t bound_port = 0;
+    std::string lan_ip;
     std::atomic<bool> stopping{false};
     SOCKET srv_sock = INVALID_SOCKET;
     std::thread thr;
 
     Impl(AudioSourceManager& m, fmod_bridge::DSPBridge& b, ConfigStore& s, uint16_t port,
          std::filesystem::path dist)
-        : mgr{m}, bridge{b}, store{s}, ui_dist{std::move(dist)} {
+        : mgr{m}, bridge{b}, store{s}, ui_dist{std::move(dist)}, bound_port{port} {
         thr = std::thread{[this, port] { run(port); }};
     }
     ~Impl() {
@@ -380,8 +432,23 @@ struct HttpServer::Impl {
         auto* a      = mgr.active();
         json sources = json::array();
         for (auto* s : mgr.sources_snapshot()) sources.push_back(source_to_json(s));
+        uint16_t net_port = 0;
+        std::string net_ip;
+        {
+            std::lock_guard lock{net_mu};
+            net_port = bound_port;
+            net_ip   = lan_ip;
+        }
+        const std::string display_ip = net_ip.empty() ? "127.0.0.1" : net_ip;
+        const std::string lan_url    = "http://" + display_ip + ":" + std::to_string(net_port);
         return json{
             {"game", json{{"attached", true}, {"injector_ready", true}}},
+            {"network",
+             json{
+                 {"port", net_port},
+                 {"lan_ip", net_ip},
+                 {"lan_url", lan_url},
+             }},
             {"audio",
              json{
                  {"active", bridge.mode() == fmod_bridge::DSPMode::pcm},
@@ -479,7 +546,18 @@ struct HttpServer::Impl {
             WSACleanup();
             return;
         }
-        log::info("[http] listening on http://0.0.0.0:{} (LAN-reachable)", bound);
+        const std::string detected = detect_lan_ipv4();
+        {
+            std::lock_guard lock{net_mu};
+            bound_port = bound;
+            lan_ip     = detected;
+        }
+        if (!detected.empty()) {
+            log::info("[http] listening on http://0.0.0.0:{} (phone remote: http://{}:{})",
+                      bound, detected, bound);
+        } else {
+            log::info("[http] listening on http://0.0.0.0:{} (LAN-reachable)", bound);
+        }
 
         while (!stopping.load(std::memory_order_acquire)) {
             fd_set rfds;

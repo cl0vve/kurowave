@@ -1,7 +1,10 @@
 import glob
+import math
 import os
+import struct
 import unittest
 import xml.etree.ElementTree as ET
+import zipfile
 from PIL import Image
 
 DIST = r"E:\forza mods\dist-rebuilt"
@@ -85,6 +88,26 @@ class KuroWaveBundleTests(unittest.TestCase):
                 entries = sm.find(f"./PlayList[@Type='{pl}']").findall("Entry")
                 self.assertEqual(len(entries), 1)
                 self.assertEqual(entries[0].attrib["Name"], "HZ6_R9_PeterBroderick_EyesClosedandTraveling")
+
+    def test_ingame_anthem_zip_patched_with_kurowave(self):
+        for rel in (
+            r"mediapc\UI\Textures\Anthem.zip",
+            r"mediapc\UI\Textures\HiRes\Anthem.zip",
+        ):
+            zpath = os.path.join(DIST, rel)
+            self.assertTrue(os.path.isfile(zpath), f"Missing {rel}")
+            with zipfile.ZipFile(zpath, "r") as z:
+                entry = "HUD/RadioLogos/Streamer_Mode.swatchbin"
+                self.assertIn(entry, z.namelist())
+                data = z.read(entry)
+            header_size = struct.unpack_from("<I", data, 8)[0]
+            self.assertEqual(header_size, 140)
+            hcxt = data.find(b"HCXT")
+            self.assertGreaterEqual(hcxt, 0)
+            w, h = struct.unpack_from("<II", data, hcxt + 0x20)
+            expected_bc7 = math.ceil(w / 4) * math.ceil(h / 4) * 16
+            self.assertEqual(len(data) - header_size, expected_bc7)
+            self.assertGreater(len(data) - header_size, 0)
 
 
 if __name__ == "__main__":

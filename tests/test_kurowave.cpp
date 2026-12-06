@@ -430,6 +430,10 @@ void test_http_server_and_ui_contract() {
     auto sj = nlohmann::json::parse(state_r.body);
     ASSERT_EQ(sj["sources"]["active"].get<std::string>(), std::string("spotify"));
     ASSERT_EQ(sj["track"]["title"].get<std::string>(), std::string("Test Track 1"));
+    ASSERT_TRUE(sj.contains("network"));
+    ASSERT_EQ(sj["network"]["port"].get<uint16_t>(), port);
+    ASSERT_TRUE(sj["network"]["lan_ip"].is_string());
+    ASSERT_TRUE(sj["network"]["lan_url"].get<std::string>().rfind("http://", 0) == 0);
 
     // Transport next increments FakeAudioSource track
     auto next_r = http_request(port, "POST", "/api/source/spotify/next");
