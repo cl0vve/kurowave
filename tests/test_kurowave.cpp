@@ -8,9 +8,12 @@
 #include "fh6/config_store.hpp"
 #include "fh6/fmod/dsp_bridge.hpp"
 #include "fh6/fmod/metadata_injector.hpp"
+#include "fh6/fmod/pe_image.hpp"
+#include "fh6/fmod/sig_scanner.hpp"
 #include "fh6/http/http_server.hpp"
 #include "fh6/playback_dsp.hpp"
 #include "fh6/ring_buffer.hpp"
+#include "fh6/sources/local_file_source.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -24,6 +27,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -458,7 +462,121 @@ void test_http_server_and_ui_contract() {
     ASSERT_TRUE(sse.headers.find("text/event-stream") != std::string::npos);
     ASSERT_TRUE(sse.body.find("data: ") != std::string::npos);
 
+    // Compact mark asset + path traversal rejection + malformed JSON + source switch + transport
+    auto mark = http_request(port, "GET", "/kurowave-mark.png");
+    ASSERT_EQ(mark.status, 200);
+    ASSERT_TRUE(mark.headers.find("image/png") != std::string::npos);
+
+    auto trav = http_request(port, "GET", "/../config.toml");
+    ASSERT_EQ(trav.status, 404);
+
+    auto bad_json = http_request(port, "POST", "/api/options", "{not-json");
+    ASSERT_EQ(bad_json.status, 400);
+
+    auto sw_ok = http_request(port, "POST", "/api/source/switch", R"({"source":"local_files"})");
+    ASSERT_EQ(sw_ok.status, 200);
+    auto srcs = nlohmann::json::parse(http_request(port, "GET", "/api/sources").body);
+    ASSERT_EQ(srcs["active"].get<std::string>(), std::string("local_files"));
+
+    ASSERT_EQ(http_request(port, "POST", "/api/source/spotify/play").status, 200);
+    ASSERT_EQ(http_request(port, "POST", "/api/source/spotify/pause").status, 200);
+    ASSERT_EQ(http_request(port, "POST", "/api/source/spotify/previous").status, 200);
+    ASSERT_EQ(http_request(port, "POST", "/api/source/spotify/stop").status, 200);
+    ASSERT_EQ(http_request(port, "POST", "/api/source/spotify/bogus").status, 404);
+    ASSERT_EQ(http_request(port, "POST", "/api/config/reload").status, 200);
+
     fs::remove(tmp_cfg, ec);
+}
+
+void write_test_wav(const std::filesystem::path& path, uint32_t sample_rate, uint32_t num_frames) {
+    std::ofstream out(path, std::ios::binary);
+    const uint16_t channels = 2;
+    const uint16_t bits     = 16;
+    const uint32_t data_sz  = num_frames * channels * (bits / 8);
+    const uint32_t riff_sz  = 36 + data_sz;
+    const uint32_t byte_rt  = sample_rate * channels * (bits / 8);
+    const uint16_t blk_aln  = channels * (bits / 8);
+    auto u32 = [&](uint32_t v) { out.write(reinterpret_cast<const char*>(&v), 4); };
+    auto u16 = [&](uint16_t v) { out.write(reinterpret_cast<const char*>(&v), 2); };
+
+    out.write("RIFF", 4);
+    u32(riff_sz);
+    out.write("WAVEfmt ", 8);
+    u32(16);
+    u16(1);
+    u16(channels);
+    u32(sample_rate);
+    u32(byte_rt);
+    u16(blk_aln);
+    u16(bits);
+    out.write("data", 4);
+    u32(data_sz);
+    for (uint32_t i = 0; i < num_frames; ++i) {
+        const float s   = std::sin(2.0f * 3.14159265f * 440.0f * static_cast<float>(i) /
+                                   static_cast<float>(sample_rate));
+        const int16_t v = static_cast<int16_t>(s * 10000.0f);
+        u16(static_cast<uint16_t>(v));
+        u16(static_cast<uint16_t>(v));
+    }
+}
+
+void test_local_file_source_wav_decode() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "kurowave_wav_test";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    write_test_wav(dir / "01_test_tone.wav", 48000, 24000);
+
+    fh6::LocalFilesConfig cfg;
+    cfg.enabled   = true;
+    cfg.music_dir = dir;
+    cfg.shuffle   = false;
+
+    fh6::sources::LocalFileSource src(cfg, {});
+    ASSERT_TRUE(src.initialize());
+    ASSERT_EQ(src.track_count(), std::size_t{1});
+    ASSERT_EQ(src.playlist_snapshot().size(), std::size_t{1});
+
+    fh6::PlaybackConfig opts;
+    opts.equalizer_enabled = true;
+    opts.equalizer_bands   = {2.0f, 0.0f, -1.0f, 1.0f, 2.0f};
+    src.set_playback_options(opts);
+
+    src.play();
+    ASSERT_EQ(static_cast<int>(src.playback_state()), static_cast<int>(fh6::PlaybackState::playing));
+
+    fh6::RingBuffer ring(131072);
+    for (int i = 0; i < 8 && ring.readable() < 8192; ++i) {
+        src.pump(ring);
+        Sleep(10);
+    }
+    ASSERT_TRUE(ring.readable() > 0);
+    auto tr = src.current_track();
+    ASSERT_TRUE(!tr.title.empty());
+
+    src.pause();
+    ASSERT_EQ(static_cast<int>(src.playback_state()), static_cast<int>(fh6::PlaybackState::paused));
+    src.stop();
+    ASSERT_EQ(static_cast<int>(src.playback_state()), static_cast<int>(fh6::PlaybackState::stopped));
+    src.shutdown();
+    fs::remove_all(dir, ec);
+}
+
+void test_pe_image_and_sig_scanner() {
+    auto* self_base = reinterpret_cast<std::byte*>(GetModuleHandleW(nullptr));
+    auto img        = fh6::fmod_bridge::parse(self_base);
+    ASSERT_TRUE(img.valid());
+    ASSERT_TRUE(img.text != nullptr && img.text_end > img.text);
+    ASSERT_TRUE(img.rdata != nullptr && img.rdata_end > img.rdata);
+    ASSERT_TRUE(!img.function_rvas.empty());
+
+    ASSERT_EQ(fh6::fmod_bridge::find_by_pattern(
+                  img, "CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC"),
+              nullptr);
+    ASSERT_EQ(fh6::fmod_bridge::find_by_anchor(img, "__kurowave_nonexistent_anchor_xyz__",
+                                               "48 89 5C 24"),
+              nullptr);
 }
 
 } // namespace
@@ -473,6 +591,8 @@ int main() {
     run_test("Config TOML round-trip and ConfigStore patch", test_config_roundtrip_and_store);
     run_test("DSPBridge PCM callback, gain scaling, and silence mode", test_dsp_bridge_pcm_and_gain);
     run_test("HttpServer live UI serving, API clamping, and SSE", test_http_server_and_ui_contract);
+    run_test("LocalFileSource real WAV decoding, EQ, and RingBuffer pump", test_local_file_source_wav_decode);
+    run_test("PEImage parser and SigScanner safe negative lookups", test_pe_image_and_sig_scanner);
 
     WSACleanup();
     std::cout << "\nSummary: " << g_passed << " passed, " << g_failed << " failed.\n";

@@ -661,8 +661,22 @@ struct HttpServer::Impl {
         // SPA static-file fallback.
         if (m == "GET" && !ui_dist.empty()) {
             const std::string rel = (p == "/") ? "index.html" : p.substr(1);
-            if (serve_file(client, ui_dist / rel)) return;
-            if (p.find('.') == std::string::npos && serve_file(client, ui_dist / "index.html")) return;
+            if (rel.find("..") == std::string::npos && rel.find('\\') == std::string::npos) {
+                std::error_code ec;
+                const auto base   = std::filesystem::weakly_canonical(ui_dist, ec);
+                const auto target = std::filesystem::weakly_canonical(ui_dist / rel, ec);
+                if (!ec && target != base) {
+                    const auto rel_path = target.lexically_relative(base).generic_string();
+                    if (!rel_path.empty() && rel_path.rfind("..", 0) != 0 &&
+                        serve_file(client, target)) {
+                        return;
+                    }
+                }
+            }
+            if (p.find('.') == std::string::npos && rel.find("..") == std::string::npos &&
+                serve_file(client, ui_dist / "index.html")) {
+                return;
+            }
         }
         fail(404, "not found");
     }
