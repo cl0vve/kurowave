@@ -172,17 +172,28 @@ def rebuild_from_template(template: bytes, new_bc7: bytes) -> bytes | None:
 def update_zip(zip_path: Path, entry: str, data: bytes, template_info: zipfile.ZipInfo) -> None:
     tmp_path = zip_path.with_suffix(".zip.tmp")
     with zipfile.ZipFile(zip_path, "r") as src, \
-         zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_STORED) as dst:
+         zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as dst:
         wrote = False
         for item in src.infolist():
+            if item.is_dir():
+                continue
+            # Strip Forza's 0x1123 extra field (4096-byte aligned data offset), which becomes
+            # invalid when Python repacks entries without page alignment and crashes FH6's
+            # .grub loader at launch (FHE01 / 0x15d5603).
+            clean = zipfile.ZipInfo(item.filename, date_time=item.date_time)
+            clean.compress_type = item.compress_type
+            clean.external_attr = 0x20
+            clean.extra = b""
             if item.filename == entry:
-                dst.writestr(item, data)
+                clean.compress_type = template_info.compress_type
+                dst.writestr(clean, data)
                 wrote = True
             else:
-                dst.writestr(item, src.read(item.filename))
+                dst.writestr(clean, src.read(item.filename))
         if not wrote:
-            # TARGET wasn't present (shouldn't happen) — add it using template meta.
             info = zipfile.ZipInfo(entry)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0x20
             dst.writestr(info, data)
     tmp_path.replace(zip_path)
     print(f"  Rebuilt {zip_path.name} -> {entry}")

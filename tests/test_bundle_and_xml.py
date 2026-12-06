@@ -1,7 +1,10 @@
 import glob
+import importlib.util
 import math
 import os
+from pathlib import Path
 import struct
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
@@ -120,6 +123,73 @@ class KuroWaveBundleTests(unittest.TestCase):
             expected_bc7 = math.ceil(w / 4) * math.ceil(h / 4) * 16
             self.assertEqual(len(data) - header_size, expected_bc7)
             self.assertGreater(len(data) - header_size, 0)
+
+    @staticmethod
+    def _parse_extra_tags(extra: bytes):
+        pos = 0
+        out = []
+        while pos + 4 <= len(extra):
+            tag, sz = struct.unpack_from("<HH", extra, pos)
+            val = extra[pos + 4 : pos + 4 + sz]
+            out.append((tag, val))
+            pos += 4 + sz
+        return out
+
+    def test_anthem_zip_no_stale_forza_0x1123_extra_field(self):
+        for rel in (
+            r"mediapc\UI\Textures\Anthem.zip",
+            r"mediapc\UI\Textures\HiRes\Anthem.zip",
+        ):
+            zpath = os.path.join(DIST, rel)
+            with zipfile.ZipFile(zpath, "r") as z, open(zpath, "rb") as raw_f:
+                self.assertIsNone(z.testzip(), f"CRC failure in {rel}")
+                for info in z.infolist():
+                    raw_f.seek(info.header_offset)
+                    sig, _, _, _, _, _, _, _, _, fn_len, ex_len = struct.unpack_from(
+                        "<IHHHHHIIIHH", raw_f.read(30)
+                    )
+                    self.assertEqual(sig, 0x04034B50)
+                    raw_f.seek(fn_len, os.SEEK_CUR)
+                    local_extra = raw_f.read(ex_len)
+                    payload_off = info.header_offset + 30 + fn_len + ex_len
+                    for src_label, extra_bytes in (("CD", info.extra), ("LFH", local_extra)):
+                        for tag, val in self._parse_extra_tags(extra_bytes):
+                            if tag == 0x1123 and len(val) >= 4:
+                                offset_val = struct.unpack_from("<I", val, 0)[0]
+                                self.assertEqual(
+                                    offset_val,
+                                    payload_off,
+                                    f"{rel} {info.filename} ({src_label}) stale 0x1123 offset "
+                                    f"{offset_val} != {payload_off}",
+                                )
+
+    def test_convert_logo_update_zip_strips_forza_0x1123(self):
+        script_path = Path(__file__).resolve().parent.parent / "scripts" / "convert_logo.py"
+        spec = importlib.util.spec_from_file_location("convert_logo", script_path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        with tempfile.TemporaryDirectory() as td:
+            zp = Path(td) / "Anthem.zip"
+            stale_extra = b"\x23\x11\x04\x00\x00\x10\x00\x00"
+            with zipfile.ZipFile(zp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+                for fn, payload in [
+                    ("A_Current.swatchbin", b"burG" + b"\x00" * 64),
+                    ("HUD/RadioLogos/Streamer_Mode.swatchbin", b"burG" + b"\x01" * 64),
+                ]:
+                    zi = zipfile.ZipInfo(fn)
+                    zi.compress_type = zipfile.ZIP_DEFLATED
+                    zi.extra = stale_extra
+                    z.writestr(zi, payload)
+                tpl_info = z.getinfo("HUD/RadioLogos/Streamer_Mode.swatchbin")
+
+            mod.update_zip(zp, "HUD/RadioLogos/Streamer_Mode.swatchbin", b"burG" + b"\x02" * 64, tpl_info)
+
+            with zipfile.ZipFile(zp, "r") as z:
+                self.assertIsNone(z.testzip())
+                for info in z.infolist():
+                    tags = [t for t, _ in self._parse_extra_tags(info.extra)]
+                    self.assertNotIn(0x1123, tags, f"{info.filename} still has 0x1123 extra field")
 
 
 if __name__ == "__main__":
