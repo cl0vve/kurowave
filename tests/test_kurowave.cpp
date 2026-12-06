@@ -730,7 +730,58 @@ void test_youtube_queue_snapshot_and_jump_and_http() {
     ASSERT_EQ(spj["items"].size(), std::size_t{0});
     ASSERT_EQ(http_request(port, "POST", "/api/source/spotify/jump", R"({"index":0})").status, 400);
 
+    // youtube_music/cast rejects empty url with 400 and persists default_playlist on valid url
+    ASSERT_EQ(http_request(port, "POST", "/api/source/youtube_music/cast", R"({"url":""})").status, 400);
+    const std::string yt_pl = "https://music.youtube.com/playlist?list=PLtest123";
+    auto yt_cast = http_request(
+        port, "POST", "/api/source/youtube_music/cast",
+        std::string(R"({"url":")") + yt_pl + "\"}");
+    ASSERT_EQ(yt_cast.status, 200);
+    auto cfg_after = nlohmann::json::parse(http_request(port, "GET", "/api/config").body);
+    ASSERT_EQ(cfg_after["youtube_music"]["default_playlist"].get<std::string>(), yt_pl);
+
     fs::remove(tmp_cfg, ec);
+}
+
+void test_config_toml_escaping_control_chars() {
+    namespace fs = std::filesystem;
+    const fs::path tmp = fs::temp_directory_path() / "kurowave_ctrl_escape_test.toml";
+    std::error_code ec;
+    fs::remove(tmp, ec);
+
+    fh6::Config cfg;
+    cfg.general.ring_buffer_mb = 16;
+    cfg.saved_playlists = {
+        {"Line1\nLine2\t\"Quote\" 'Single' \\Slash", "spotify",
+         "https://open.spotify.com/playlist/test\r\n123"},
+    };
+    fh6::save_config(tmp, cfg);
+
+    auto loaded = fh6::load_config(tmp);
+    fs::remove(tmp, ec);
+    ASSERT_EQ(loaded.general.ring_buffer_mb, uint32_t{16});
+    ASSERT_EQ(loaded.saved_playlists.size(), std::size_t{1});
+    ASSERT_EQ(loaded.saved_playlists[0].name, cfg.saved_playlists[0].name);
+    ASSERT_EQ(loaded.saved_playlists[0].url, cfg.saved_playlists[0].url);
+}
+
+void test_youtube_flat_playlist_parser() {
+    const auto [urls, metas] = fh6::sources::parse_flat_playlist_lines(
+        "abc12345678\tNight Drive\tSynth Artist\t215.5\n"
+        "xyz98765432\tSecond Song\tNA\tNA\n"
+        "bareid12345\n"
+        "NA\tIgnored\tNobody\t10\n");
+    ASSERT_EQ(urls.size(), std::size_t{3});
+    ASSERT_EQ(metas.size(), std::size_t{3});
+    ASSERT_EQ(urls[0], std::string("https://www.youtube.com/watch?v=abc12345678"));
+    ASSERT_EQ(metas[0].title, std::string("Night Drive"));
+    ASSERT_EQ(metas[0].artist, std::string("Synth Artist"));
+    ASSERT_EQ(metas[0].duration_ms, std::uint64_t{215500});
+    ASSERT_EQ(metas[1].title, std::string("Second Song"));
+    ASSERT_TRUE(metas[1].artist.empty());
+    ASSERT_EQ(metas[1].duration_ms, std::uint64_t{0});
+    ASSERT_EQ(urls[2], std::string("https://www.youtube.com/watch?v=bareid12345"));
+    ASSERT_TRUE(metas[2].title.empty());
 }
 
 } // namespace
@@ -750,6 +801,8 @@ int main() {
     run_test("RadioInstance selector prefers live fallback track", test_radio_instance_selector_prefers_live_fallback);
     run_test("Log ring buffer keeps bounded recent lines", test_log_recent_lines);
     run_test("YouTube/Spotify queue snapshot, jump_to, and HTTP API", test_youtube_queue_snapshot_and_jump_and_http);
+    run_test("Config TOML escaping handles newlines, quotes, and backslashes", test_config_toml_escaping_control_chars);
+    run_test("YouTube flat-playlist parser extracts track title, artist, and duration", test_youtube_flat_playlist_parser);
 
     WSACleanup();
     std::cout << "\nSummary: " << g_passed << " passed, " << g_failed << " failed.\n";

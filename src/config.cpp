@@ -3,6 +3,7 @@
 
 #include <toml.hpp>
 
+#include <algorithm>
 #include <fstream>
 #include <span>
 #include <system_error>
@@ -174,24 +175,32 @@ struct Emitter {
         out += "]\n";
     }
     void kv(std::string_view key, std::string_view str) {
-        // Literal (single-quoted) strings don't process escapes, which is
-        // what we want for Windows paths. Use them when the value contains
-        // \ or " and no '; otherwise basic double-quoted with backslash
-        // escaping.
-        const bool has_bs  = str.find('\\') != std::string_view::npos;
-        const bool has_dq  = str.find('"') != std::string_view::npos;
-        const bool has_sq  = str.find('\'') != std::string_view::npos;
+        // Literal (single-quoted) strings avoid escaping backslashes/quotes in
+        // Windows paths, but TOML literal strings forbid control characters
+        // (newlines, tabs, etc.), so escape via double-quoted strings whenever
+        // control characters appear.
+        const bool has_bs   = str.find('\\') != std::string_view::npos;
+        const bool has_dq   = str.find('"') != std::string_view::npos;
+        const bool has_sq   = str.find('\'') != std::string_view::npos;
+        const bool has_ctrl = std::any_of(str.begin(), str.end(), [](unsigned char ch) {
+            return ch < 0x20 || ch == 0x7F;
+        });
         out               += key;
         out               += " = ";
-        if ((has_bs || has_dq) && !has_sq) {
+        if ((has_bs || has_dq) && !has_sq && !has_ctrl) {
             out += '\'';
             out += str;
             out += '\'';
         } else {
             out += '"';
-            for (char c : str) {
-                if (c == '\\' || c == '"') out += '\\';
-                out += c;
+            for (unsigned char c : str) {
+                if (c == '\\')                  out += "\\\\";
+                else if (c == '"')              out += "\\\"";
+                else if (c == '\n')             out += "\\n";
+                else if (c == '\r')             out += "\\r";
+                else if (c == '\t')             out += "\\t";
+                else if (c < 0x20 || c == 0x7F) continue;
+                else                            out += static_cast<char>(c);
             }
             out += '"';
         }

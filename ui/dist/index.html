@@ -2227,6 +2227,8 @@ let _queueSource = "";
 let _queueLastFetch = 0;
 let _lastLanQr = "";
 let _lastDiagFetch = 0;
+let _lastSavedRenderKey = null;
+let _lastQueueRenderKey = null;
 const _lastTypedUrls = { spotify: "", youtube_music: "", jellyfin: "" };
 const _debounceTimers = new Map();
 
@@ -2308,6 +2310,7 @@ function switchView(viewName) {
   });
   if (viewName === "eq") renderEqPage();
   if (viewName === "settings") renderSettingsPage();
+  if (viewName === "guide") refreshDiagnostics(true);
 }
 
 function beginOptimisticLoad() {
@@ -2677,21 +2680,19 @@ function getActiveUrlCandidate(activeId) {
 async function castSavedPlaylist(item) {
   beginOptimisticLoad();
   try {
-    if (cfg) {
-      (cfg.general ??= {}).default_source = item.source;
-      for (const ch of CHANNELS) (cfg[ch.id] ??= {}).enabled = ch.id === item.source;
-      await api.send("/api/config", {
-        general: { default_source: item.source },
-        spotify: { enabled: item.source === "spotify" },
-        youtube_music: { enabled: item.source === "youtube_music" },
-        jellyfin: { enabled: item.source === "jellyfin" },
-        local_files: { enabled: false },
-      }, "PUT").catch(() => {});
-    }
+    const patch = {
+      general: { default_source: item.source },
+      spotify: { enabled: item.source === "spotify" },
+      youtube_music: { enabled: item.source === "youtube_music" },
+      jellyfin: { enabled: item.source === "jellyfin" },
+      local_files: { enabled: false },
+    };
+    cfg = await api.send("/api/config", patch, "PUT").catch(() => cfg);
     const payload = item.source === "jellyfin" ? { playlist_id: item.url } : { url: item.url };
     await api.send(`/api/source/${item.source}/cast`, payload);
     _lastTypedUrls[item.source] = item.url;
     cfg = await api.get("/api/config").catch(() => cfg);
+    renderAll();
     toast(`Loaded "${item.name}"`);
     refreshQueue(true);
   } catch (err) {
@@ -2709,6 +2710,10 @@ function renderSavedPlaylists(activeId) {
   if (!supported) return;
 
   const list = Array.isArray(cfg?.saved_playlists) ? cfg.saved_playlists : [];
+  const renderKey = JSON.stringify(list);
+  if (renderKey === _lastSavedRenderKey) return;
+  _lastSavedRenderKey = renderKey;
+
   $("#saved-count").textContent = `${list.length} saved`;
   const host = $("#saved-list");
   host.innerHTML = "";
@@ -2765,6 +2770,10 @@ function renderQueueItems() {
   const items = Array.isArray(_queueData?.items) ? _queueData.items : [];
   const curIdx = Number(_queueData?.current_index ?? 0);
   const q = ($("#queue-search")?.value || "").trim().toLowerCase();
+  const renderKey = JSON.stringify([curIdx, q, items]);
+  if (renderKey === _lastQueueRenderKey) return;
+  _lastQueueRenderKey = renderKey;
+
   const filtered = q
     ? items.filter((it) => `${it.title || ""} ${it.artist || ""}`.toLowerCase().includes(q))
     : items;
@@ -3320,7 +3329,16 @@ function renderLanUrl() {
 }
 
 async function refreshDiagnostics(force = false) {
-  if (!bridgeOnline) return;
+  if (!bridgeOnline) {
+    for (const k of ["yt_dlp", "ffmpeg", "deno"]) {
+      const el = document.getElementById(`tool-${k}`);
+      if (el) {
+        el.removeAttribute("data-ok");
+        el.textContent = "Offline";
+      }
+    }
+    return;
+  }
   const now = Date.now();
   if (!force && now - _lastDiagFetch < 2500) return;
   _lastDiagFetch = now;

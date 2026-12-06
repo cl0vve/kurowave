@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fh6::sources {
@@ -26,6 +27,11 @@ struct QueueSnapshot {
     std::size_t current_index = 0;
     std::vector<QueueItem> items;
 };
+
+// Parse `yt-dlp --flat-playlist --print "%(id)s\t%(title)s\t%(uploader)s\t%(duration)s"`
+// output into parallel watch URLs and pre-populated TrackInfo metadata.
+std::pair<std::vector<std::string>, std::vector<TrackInfo>>
+parse_flat_playlist_lines(std::string_view raw);
 
 // Streams audio via `yt-dlp | ffmpeg -f s16le -ar 48000 -ac 2`. The PCM pipe
 // is drained into the ring buffer by pump(). For playlist URLs we resolve the

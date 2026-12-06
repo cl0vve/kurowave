@@ -217,6 +217,17 @@ json config_to_json(const Config& c) {
     };
 }
 
+std::string sanitize_single_line(std::string s) {
+    for (char& ch : s) {
+        const auto c = static_cast<unsigned char>(ch);
+        if (c < 0x20 || c == 0x7F) ch = ' ';
+    }
+    const auto first = s.find_first_not_of(' ');
+    if (first == std::string::npos) return {};
+    const auto last = s.find_last_not_of(' ');
+    return s.substr(first, last - first + 1);
+}
+
 template <class T> T pull(const json& tbl, const char* k, T fallback) {
     if (auto it = tbl.find(k); it != tbl.end() && !it->is_null()) {
         try { return it->get<T>(); } catch (...) {}
@@ -306,9 +317,9 @@ void apply_patch(Config& c, const json& j) {
         for (const auto& entry : *it) {
             if (!entry.is_object()) continue;
             SavedPlaylist item;
-            item.name   = pull<std::string>(entry, "name", "");
+            item.name   = sanitize_single_line(pull<std::string>(entry, "name", ""));
             item.source = pull<std::string>(entry, "source", "");
-            item.url    = pull<std::string>(entry, "url", "");
+            item.url    = sanitize_single_line(pull<std::string>(entry, "url", ""));
             if (!item.name.empty() && !item.url.empty() &&
                 (item.source == "spotify" || item.source == "youtube_music" ||
                  item.source == "jellyfin")) {
@@ -734,14 +745,18 @@ struct HttpServer::Impl {
         if (m == "POST" && p == "/api/source/youtube_music/cast") {
             auto* yt = find_typed<sources::YouTubeMusicSource>("youtube_music");
             if (!yt) return fail(404, "youtube_music not registered");
-            auto url              = json::parse(req.body).at("url").get<std::string>();
+            auto url = sanitize_single_line(json::parse(req.body).value("url", std::string{}));
+            if (url.empty()) return fail(400, "url required");
             const bool was_active = (mgr.active() == yt);
-            yt->set_target(std::move(url));
+            yt->set_target(url);
             yt->stop();
             if (was_active) mgr.ring().drain();
             yt->play();
             mgr.switch_to("youtube_music");
-            store.patch([](Config& c) { c.general.default_source = "youtube_music"; });
+            store.patch([&url](Config& c) {
+                c.general.default_source         = "youtube_music";
+                c.youtube_music.default_playlist = url;
+            });
             return ok();
         }
         if (m == "POST" && p == "/api/source/youtube_music/shuffle") {

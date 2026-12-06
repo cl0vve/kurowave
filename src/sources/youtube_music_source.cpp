@@ -48,6 +48,16 @@ std::string watch_url_for_id(std::string_view id) {
     return s;
 }
 
+std::string_view trim_ascii(std::string_view sv) noexcept {
+    while (!sv.empty() &&
+           (sv.front() == ' ' || sv.front() == '\t' || sv.front() == '\r'))
+        sv.remove_prefix(1);
+    while (!sv.empty() &&
+           (sv.back() == ' ' || sv.back() == '\t' || sv.back() == '\r'))
+        sv.remove_suffix(1);
+    return sv;
+}
+
 // Bump a YouTube thumbnail URL to the highest practical resolution.
 //  - YouTube Music cover art is served from googleusercontent.com with a size
 //    suffix like "=w60-h60-l90-rj"; we swap it for a large square crop.
@@ -76,6 +86,52 @@ std::string upscale_thumbnail_url(std::string s) {
 }
 
 } // namespace
+
+std::pair<std::vector<std::string>, std::vector<TrackInfo>>
+parse_flat_playlist_lines(std::string_view raw) {
+    std::vector<std::string> urls;
+    std::vector<TrackInfo> metas;
+    for (std::size_t pos = 0; pos < raw.size();) {
+        const auto nl  = raw.find('\n', pos);
+        const auto end = (nl == std::string_view::npos) ? raw.size() : nl;
+        const auto line = trim_ascii(raw.substr(pos, end - pos));
+        pos = (nl == std::string_view::npos) ? raw.size() : nl + 1;
+        if (line.empty()) continue;
+
+        auto next_field = [&](std::size_t& cur) -> std::string_view {
+            if (cur > line.size()) return {};
+            const auto tab = line.find('\t', cur);
+            if (tab == std::string_view::npos) {
+                auto part = trim_ascii(line.substr(cur));
+                cur = line.size() + 1;
+                return part;
+            }
+            auto part = trim_ascii(line.substr(cur, tab - cur));
+            cur = tab + 1;
+            return part;
+        };
+
+        std::size_t cur   = 0;
+        const auto id     = next_field(cur);
+        const auto title  = next_field(cur);
+        const auto artist = next_field(cur);
+        const auto dur    = next_field(cur);
+        if (id.empty() || id == "NA") continue;
+
+        urls.push_back(watch_url_for_id(id));
+        TrackInfo info;
+        if (!title.empty() && title != "NA") info.title = std::string{title};
+        if (!artist.empty() && artist != "NA") info.artist = std::string{artist};
+        if (!dur.empty() && dur != "NA") {
+            try {
+                const double sec = std::stod(std::string{dur});
+                if (sec > 0.0) info.duration_ms = static_cast<std::uint64_t>(sec * 1000.0);
+            } catch (...) {}
+        }
+        metas.push_back(std::move(info));
+    }
+    return {std::move(urls), std::move(metas)};
+}
 
 struct YouTubeMusicSource::Pipe {
     HANDLE job        = nullptr;
@@ -198,7 +254,7 @@ void YouTubeMusicSource::set_shuffle(bool shuffle) {
             std::uniform_int_distribution<std::size_t> d(queue_idx_ + 1, i);
             std::size_t j = d(rng);
             std::swap(queue_[i], queue_[j]);
-            if (external_queue_) std::swap(queue_meta_[i], queue_meta_[j]);
+            if (queue_meta_.size() == queue_.size()) std::swap(queue_meta_[i], queue_meta_[j]);
         }
     }
 }
@@ -245,7 +301,8 @@ void YouTubeMusicSource::resolve_queue_locked() {
 
     std::wstring cmd = quote(yt) + L" --ignore-config --force-ipv4 --encoding UTF-8 --socket-timeout 15 "
                                    L"--retries 5 --no-abort-on-error --no-warnings "
-                                   L"--flat-playlist --skip-download --print \"%(id)s\" ";
+                                   L"--flat-playlist --skip-download "
+                                   L"--print \"%(id)s\t%(title)s\t%(uploader)s\t%(duration)s\" ";
     if (!cfg_.cookies_path.empty())
         cmd += L"--cookies " + quote(cfg_.cookies_path.wstring()) + L" ";
     cmd += L"-- " + quote(widen(target_url_));
@@ -269,19 +326,18 @@ void YouTubeMusicSource::resolve_queue_locked() {
     CloseHandle(proc);
     CloseHandle(job);  // KILL_ON_JOB_CLOSE -- ensures any straggling deno child dies
 
-    for (std::size_t pos = 0; pos < raw.size();) {
-        auto nl   = raw.find('\n', pos);
-        auto end  = (nl == std::string::npos) ? raw.size() : nl;
-        auto line = raw.substr(pos, end - pos);
-        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
-            line.pop_back();
-        if (!line.empty() && line != "NA") queue_.push_back(watch_url_for_id(line));
-        pos = (nl == std::string::npos) ? raw.size() : nl + 1;
-    }
+    auto [parsed_urls, parsed_metas] = parse_flat_playlist_lines(raw);
+    queue_      = std::move(parsed_urls);
+    queue_meta_ = std::move(parsed_metas);
 
     if (cfg_.shuffle && queue_.size() > 1) {
         static thread_local std::mt19937 rng{std::random_device{}()};
-        std::shuffle(queue_.begin(), queue_.end(), rng);
+        for (std::size_t i = queue_.size() - 1; i > 0; --i) {
+            std::uniform_int_distribution<std::size_t> d(0, i);
+            const std::size_t j = d(rng);
+            std::swap(queue_[i], queue_[j]);
+            if (queue_meta_.size() == queue_.size()) std::swap(queue_meta_[i], queue_meta_[j]);
+        }
     }
 
     queue_built_for_ = target_url_;
@@ -306,11 +362,10 @@ YouTubeMusicSource::spawn_pipe_locked(std::string_view url, std::size_t for_idx)
     // External (Spotify) queue: we already know the real title/artist/artwork,
     // so seed them now and skip spawning the redundant yt-dlp title resolver
     // when Spotify already provided artwork.
-    const bool have_meta = external_queue_ && for_idx < queue_meta_.size() &&
-                           !queue_meta_[for_idx].title.empty();
+    const bool have_meta = for_idx < queue_meta_.size() && !queue_meta_[for_idx].title.empty();
     if (have_meta) {
         pipe->info        = queue_meta_[for_idx];
-        pipe->meta_locked = true;   // keep Spotify title/artist; pull only YT artwork if missing
+        pipe->meta_locked = external_queue_; // Spotify keeps SP title/artist; YT pulls high-res art
     }
     const bool need_title_probe = !(pipe->meta_locked && !pipe->info.artwork_url.empty());
 
