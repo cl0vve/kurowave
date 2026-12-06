@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440">
+  <defs>
+    <clipPath id="kw-diecut-clip">
+      <polygon points="56,40 904,40 904,346 850,400 56,400"/>
+    </clipPath>
+  </defs>
+
+  <!-- Solid matte dark backing contour so sticker stays sharp on both light and dark UIs -->
+  <polygon points="49,33 911,33 911,349 853,407 49,407" fill="#0B0C0E"/>
+
+  <!-- Clipped interior fields -->
+  <g clip-path="url(#kw-diecut-clip)">
+    <rect x="56" y="40" width="848" height="360" fill="#0B0C0E"/>
+
+    <!-- Left chartreuse signal emblem block (216x360) -->
+    <rect x="56" y="40" width="216" height="360" fill="#D4FF00"/>
+
+    <!-- Balanced centered K + 3-bar stepped soundwave mark cut in #0B0C0E -->
+    <g fill="#0B0C0E">
+      <rect x="100" y="124" width="28" height="192"/>
+      <polygon points="134,220 192,124 226,124 168,220 226,316 192,316"/>
+      <rect x="202" y="192" width="12" height="56"/>
+      <rect x="220" y="176" width="12" height="88"/>
+      <rect x="238" y="200" width="12" height="40"/>
+    </g>
+
+    <!-- Vertical separator bar -->
+    <rect x="272" y="40" width="4" height="360" fill="#F6F6F3"/>
+  </g>
+
+  <!-- Uniform 4px white die-cut border on all 5 sides -->
+  <polygon points="56,40 904,40 904,346 850,400 56,400"
+           fill="none" stroke="#F6F6F3" stroke-width="4" stroke-linejoin="miter"/>
+
+  <!-- Slanted condensed KUROWAVE wordmark centered in right field (center x=588) -->
+  <g transform="translate(588, 204) skewX(-9)">
+    <text x="0" y="0" text-anchor="middle"
+          font-family="'Bahnschrift Condensed', 'Bahnschrift', 'Impact', sans-serif"
+          font-weight="700" font-stretch="condensed"
+          font-size="132" letter-spacing="4"
+          fill="#F6F6F3">KUROWAVE</text>
+  </g>
+
+  <!-- Sub-rule -->
+  <rect x="316" y="244" width="548" height="2" fill="#2A2F39"/>
+
+  <!-- Reversed white tag + authentic katakana + chartreuse index bar + FH6 RADIO -->
+  <rect x="316" y="272" width="234" height="46" fill="#F6F6F3"/>
+  <text x="433" y="304" text-anchor="middle"
+        font-family="'Yu Gothic', 'YuGothic', 'Meiryo', sans-serif"
+        font-weight="700" font-size="24" letter-spacing="4"
+        fill="#0B0C0E">クロウェーブ</text>
+
+  <rect x="570" y="272" width="6" height="46" fill="#D4FF00"/>
+
+  <text x="594" y="303"
+        font-family="'Consolas', 'Bahnschrift', monospace"
+        font-weight="700" font-size="22" letter-spacing="4"
+        fill="#B6BCC9">FH6 RADIO</text>
+</svg>

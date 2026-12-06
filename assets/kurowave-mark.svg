@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="kw-mark-clip">
+      <polygon points="40,40 472,40 472,392 392,472 40,472"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer dark die-cut backing contour (14px margin beyond chartreuse field) -->
+  <polygon points="26,26 486,26 486,398 398,486 26,486" fill="#0B0C0E"/>
+
+  <!-- Chartreuse signal field inside chamfered badge -->
+  <g clip-path="url(#kw-mark-clip)">
+    <rect x="40" y="40" width="432" height="432" fill="#D4FF00"/>
+
+    <!-- Bold thickened K + 3-bar soundwave geometry legible down to 16x16 and 32x32 -->
+    <g fill="#0B0C0E">
+      <rect x="92" y="106" width="56" height="300"/>
+      <polygon points="158,256 268,106 328,106 218,256 328,406 268,406"/>
+      <rect x="304" y="198" width="26" height="116"/>
+      <rect x="344" y="156" width="26" height="200"/>
+      <rect x="384" y="214" width="26" height="84"/>
+    </g>
+  </g>
+
+  <!-- Crisp inset white die-cut frame -->
+  <polygon points="40,40 472,40 472,392 392,472 40,472"
+           fill="none" stroke="#F6F6F3" stroke-width="10" stroke-linejoin="miter"/>
+</svg>

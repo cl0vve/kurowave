@@ -104,7 +104,7 @@
   .brand-mark {
     width: 34px;
     height: 34px;
-    border-radius: 8px;
+    border-radius: 0;
     flex-shrink: 0;
     display: block;
   }
@@ -363,8 +363,8 @@
   }
 
   .art-idle-mark {
-    width: 184px;
-    height: 184px;
+    width: 196px;
+    height: 90px;
     object-fit: contain;
     opacity: 0.96;
     display: block;
@@ -1373,7 +1373,7 @@
         <div class="stage-top">
           <div class="art-stage">
             <div class="art-frame" id="np-art">
-              <img src="kurowave-logo.png" width="220" height="220" alt="KuroWave idle artwork" class="art-idle-mark">
+              <img src="kurowave-logo.png" width="196" height="90" alt="KuroWave idle artwork" class="art-idle-mark">
             </div>
           </div>
 
@@ -2060,8 +2060,8 @@ function renderArtwork(url, loading) {
     } else {
       const idleImg = document.createElement("img");
       idleImg.src = "kurowave-logo.png";
-      idleImg.width = 220;
-      idleImg.height = 220;
+      idleImg.width = 196;
+      idleImg.height = 90;
       idleImg.alt = "KuroWave idle emblem";
       idleImg.className = "art-idle-mark";
       box.appendChild(idleImg);
