@@ -22,6 +22,7 @@ struct PlaybackConfig {
     // on every track change. When true, the song title is written instead,
     // which triggers the banner on each new track (original behaviour).
     bool show_track_notification    = false;
+    bool media_hotkeys              = true;
 };
 
 struct GeneralConfig {
@@ -73,6 +74,12 @@ struct AudioConfig {
     float output_gain = 1.0f;
 };
 
+struct SavedPlaylist {
+    std::string name;
+    std::string source; // "spotify" | "youtube_music" | "jellyfin"
+    std::string url;
+};
+
 struct Config {
     GeneralConfig general;
     LocalFilesConfig local_files;
@@ -81,6 +88,7 @@ struct Config {
     JellyfinConfig jellyfin;
     SpotifyConfig spotify;
     PlaybackConfig playback;
+    std::vector<SavedPlaylist> saved_playlists;
 };
 
 // Missing file is fine, defaults are returned.

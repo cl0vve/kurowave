@@ -15,10 +15,14 @@
     --text-primary: #F3F5F8;
     --text-secondary: #A0A8B8;
     --text-muted: #848D9E;
-    --accent-fill: #C62835;
-    --accent-hover: #B2202C;
-    --accent-text: #F25460;
-    --accent-track: #E63946;
+    --accent-fill: #D4FF00;
+    --accent-hover: #C2EB00;
+    --accent-ink: #0B0C0E;
+    --accent-text: #D4FF00;
+    --accent-track: #D4FF00;
+    --accent-tint: rgba(212, 255, 0, 0.12);
+    --accent-tint-strong: rgba(212, 255, 0, 0.16);
+    --accent-border: rgba(212, 255, 0, 0.36);
     --status-ok: #4ADE80;
     --status-warn: #FBBF24;
     --status-err: #F87171;
@@ -469,9 +473,9 @@
     min-height: 48px;
     padding: 0 18px;
     border-radius: var(--radius-control);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(212, 255, 0, 0.45);
     background: var(--accent-fill);
-    color: #FFFFFF;
+    color: var(--accent-ink);
     font-family: inherit;
     font-size: 14px;
     font-weight: 700;
@@ -491,7 +495,7 @@
   .btn-tactile.is-active {
     border-color: var(--accent-track);
     color: var(--accent-text);
-    background: rgba(230, 57, 70, 0.12);
+    background: var(--accent-tint);
   }
 
   /* Master Gain Strip */
@@ -591,7 +595,7 @@
   .chip-btn.is-current {
     color: var(--text-primary);
     border-color: var(--accent-track);
-    background: rgba(230, 57, 70, 0.14);
+    background: var(--accent-tint-strong);
   }
 
   /* Right Column: Tuner & Source Console */
@@ -661,7 +665,7 @@
   }
   .ch-btn[aria-pressed="true"] .ch-icon {
     color: var(--accent-text);
-    border-color: rgba(230, 57, 70, 0.35);
+    border-color: var(--accent-border);
   }
 
   .ch-meta {
@@ -991,7 +995,7 @@
   }
   .switch-input:checked::after {
     transform: translateX(20px);
-    background: #FFFFFF;
+    background: var(--accent-ink);
   }
 
   .save-status {
@@ -1173,11 +1177,259 @@
     display: inline-block;
     flex-shrink: 0;
   }
+  .btn-crimson .spinner {
+    border-color: rgba(11, 12, 14, 0.24);
+    border-top-color: var(--accent-ink);
+  }
   .spinner.lg {
     width: 24px;
     height: 24px;
     border-width: 2.5px;
     border-top-color: var(--accent-track);
+  }
+
+  /* Saved Playlists, Interactive Queue, Phone QR & Diagnostics */
+  .saved-box {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .saved-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .saved-save-form {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .saved-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .saved-chip {
+    display: inline-flex;
+    align-items: stretch;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-well);
+    overflow: hidden;
+    max-width: 100%;
+  }
+  .saved-chip-load {
+    min-height: 38px;
+    padding: 0 10px;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .saved-chip-load:hover {
+    background: var(--bg-elevated);
+  }
+  .saved-src-tag {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: var(--accent-tint);
+    color: var(--accent-text);
+    flex-shrink: 0;
+  }
+  .saved-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 180px;
+  }
+  .saved-chip-del {
+    min-width: 36px;
+    min-height: 38px;
+    padding: 0 8px;
+    border: 0;
+    border-left: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 15px;
+    line-height: 1;
+  }
+  .saved-chip-del:hover {
+    color: var(--status-err);
+    background: rgba(248, 113, 113, 0.12);
+  }
+
+  .queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 230px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .queue-item-btn {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-well);
+    color: var(--text-primary);
+    font-family: inherit;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+  }
+  .queue-item-btn:hover {
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+  }
+  .queue-item-btn.is-current {
+    background: var(--accent-tint);
+    border-color: var(--accent-track);
+  }
+  .queue-idx {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    min-width: 28px;
+    flex-shrink: 0;
+  }
+  .queue-item-btn.is-current .queue-idx {
+    color: var(--accent-text);
+  }
+  .queue-meta {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .queue-title {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .queue-artist {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .queue-dur {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .qr-card-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  .qr-frame {
+    width: 148px;
+    height: 148px;
+    padding: 8px;
+    border-radius: 10px;
+    background: #F6F6F3;
+    border: 1px solid var(--border-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .qr-frame svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .diag-panel {
+    margin-top: 20px;
+    padding: 20px 22px;
+  }
+  .diag-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .diag-tools-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .tool-badge {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    min-width: 0;
+  }
+  .tool-name {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .tool-state {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .tool-state[data-ok="true"] { color: var(--status-ok); }
+  .tool-state[data-ok="false"] { color: var(--status-err); }
+  .log-viewer {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    max-height: 250px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  @media (forced-colors: active) {
+    .btn-crimson, .chip-btn, .ch-btn, .queue-item-btn, .saved-chip {
+      border: 1px solid ButtonText;
+    }
+    .nav-btn[aria-current="page"], .queue-item-btn.is-current {
+      outline: 2px solid Highlight;
+    }
   }
   @keyframes spin {
     to { transform: rotate(360deg); }
@@ -1524,6 +1776,29 @@
               </ul>
             </div>
           </div>
+
+          <div class="saved-box" id="saved-playlists-wrap" hidden>
+            <div class="saved-head">
+              <span class="field-label" style="margin:0;">Saved Playlists</span>
+              <span class="save-status" id="saved-count" style="font-size:12px;">0 saved</span>
+            </div>
+            <form id="saved-form" class="saved-save-form">
+              <label for="saved-name" class="sr-only">Saved playlist name</label>
+              <input type="text" id="saved-name" class="text-input" placeholder="Name current playlist (e.g. Touge Mix)" autocomplete="off" style="min-height:40px;padding:8px 11px;">
+              <button type="submit" class="btn-tactile" id="saved-add-btn" style="min-height:40px;padding:0 14px;flex-shrink:0;">Save</button>
+            </form>
+            <div class="saved-chips" id="saved-list"></div>
+          </div>
+        </section>
+
+        <section class="panel console-section" id="queue-section" aria-label="Up Next Play Queue" hidden>
+          <div class="source-well-head">
+            <h2 class="section-heading">Play Queue</h2>
+            <span class="save-status" id="queue-count">0 tracks</span>
+          </div>
+          <label for="queue-search" class="sr-only">Filter queue tracks</label>
+          <input type="search" id="queue-search" class="text-input" placeholder="Search song or artist in queue..." autocomplete="off" style="margin-bottom:10px;min-height:40px;padding:8px 11px;">
+          <div class="queue-list" id="queue-list"></div>
         </section>
 
         <!-- Quick EQ & Live DSP Telemetry -->
@@ -1690,17 +1965,37 @@ winget install DenoLand.Deno</code></pre>
           </div>
         </div>
 
+        <div class="faq-item">
+          <h3>
+            <button type="button" class="faq-trigger" aria-expanded="false" id="faq-btn-6">
+              <span>Do global media keys conflict with Forza Horizon 6 hotkeys?</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+          </h3>
+          <div class="faq-body" id="faq-panel-6" aria-labelledby="faq-btn-6" hidden>
+            No. KuroWave listens only to dedicated hardware media keys (Play/Pause, Next Track, Previous Track), never gameplay keys like WASD, Space, E, or R. You can also toggle <strong>Global media keys</strong> off anytime in the Equalizer tab.
+          </div>
+        </div>
+
       </div>
 
       <aside class="panel credits-card" aria-label="Phone Remote and Credits">
         <div style="padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--border-subtle);">
           <h3 class="section-heading">Phone Remote (Same Wi-Fi / LAN)</h3>
           <p style="margin:6px 0 10px;color:var(--text-secondary);font-size:13.5px;">
-            Open this URL on your phone on the same Wi-Fi. Do not type <code>localhost:8420</code> on a phone.
+            Scan the QR code or open your PC's detected LAN IP on any phone on the same Wi-Fi.
           </p>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <code id="lan-remote-url" style="padding:8px 12px;border-radius:6px;background:var(--bg-well);border:1px solid var(--border-subtle);color:var(--text-primary);font-family:var(--font-mono);font-size:13.5px;">http://[your-PC-IP]:8420</code>
             <button type="button" class="btn-tactile" id="copy-lan-url-btn" style="min-height:44px;" disabled>Copy URL</button>
+          </div>
+          <div class="qr-card-row">
+            <div class="qr-frame" id="lan-qr-box">
+              <span style="color:#0B0C0E;font-size:11px;font-weight:700;text-align:center;">Waiting for LAN IP...</span>
+            </div>
+            <p style="margin:0;flex:1;min-width:140px;font-size:12.5px;color:var(--text-muted);">
+              Generated automatically from this PC's local IP address (not hardcoded).
+            </p>
           </div>
         </div>
 
@@ -1738,6 +2033,25 @@ winget install DenoLand.Deno</code></pre>
         </ul>
       </aside>
     </div>
+
+    <section class="panel diag-panel" aria-label="System Diagnostics and Live Logs">
+      <div class="diag-head">
+        <div>
+          <h3 class="section-heading">System Diagnostics &amp; Live Log</h3>
+          <p class="source-sub" style="margin:4px 0 0;">Live health check for streaming tools and recent bridge log lines.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-tactile" id="diag-refresh-btn" style="min-height:40px;">Refresh</button>
+          <button type="button" class="btn-tactile" id="diag-copy-btn" style="min-height:40px;">Copy Logs</button>
+        </div>
+      </div>
+      <div class="diag-tools-row" id="diag-tools-row">
+        <div class="tool-badge"><span class="tool-name">yt-dlp</span><span class="tool-state" id="tool-yt_dlp">Checking...</span></div>
+        <div class="tool-badge"><span class="tool-name">ffmpeg</span><span class="tool-state" id="tool-ffmpeg">Checking...</span></div>
+        <div class="tool-badge"><span class="tool-name">deno</span><span class="tool-state" id="tool-deno">Checking...</span></div>
+      </div>
+      <pre class="log-viewer" id="live-log-box">Open the Guide tab while KuroWave is running to inspect live bridge logs.</pre>
+    </section>
   </section>
 
 </main>
@@ -1833,6 +2147,7 @@ const AUDIO_BEHAVIOR_FIELDS = [
   { section: "playback", key: "force_stereo_audio", label: "Force stereo output", desc: "Always mix output to 2-channel stereo PCM", type: "toggle" },
   { section: "playback", key: "prebuffer_next_track", label: "Pre-buffer next track", desc: "Prepare next track early for smooth transitions", type: "toggle" },
   { section: "playback", key: "show_track_notification", label: "Track change banner", desc: "Trigger in-game FH6 station banner on each song", type: "toggle" },
+  { section: "playback", key: "media_hotkeys", label: "Global media keys", desc: "Use keyboard Play/Pause, Next, and Prev media keys in game", type: "toggle" },
 ];
 
 const SETTINGS_SECTIONS = [
@@ -1907,6 +2222,12 @@ let _optLoadUntil = 0;
 let _optPrevTitle = "";
 let _lastArtKey = null;
 let _toastTimer = null;
+let _queueData = null;
+let _queueSource = "";
+let _queueLastFetch = 0;
+let _lastLanQr = "";
+let _lastDiagFetch = 0;
+const _lastTypedUrls = { spotify: "", youtube_music: "", jellyfin: "" };
 const _debounceTimers = new Map();
 
 const fmtTime = (ms) => {
@@ -2329,6 +2650,227 @@ function renderSourceWell() {
   if (activeId === "local_files") {
     refreshLocalTracks(false);
   }
+  renderSavedPlaylists(activeId);
+  renderQueuePanel(activeId);
+}
+
+function getSourceTagLabel(src) {
+  if (src === "spotify") return "SP";
+  if (src === "youtube_music") return "YT";
+  if (src === "jellyfin") return "JF";
+  return String(src || "").toUpperCase();
+}
+
+function getActiveUrlCandidate(activeId) {
+  if (activeId === "spotify") {
+    return $("#sp-url").value.trim() || _lastTypedUrls.spotify || cfg?.spotify?.default_playlist || "";
+  }
+  if (activeId === "youtube_music") {
+    return $("#yt-url").value.trim() || _lastTypedUrls.youtube_music || cfg?.youtube_music?.default_playlist || "";
+  }
+  if (activeId === "jellyfin") {
+    return $("#jf-url").value.trim() || _lastTypedUrls.jellyfin || cfg?.jellyfin?.default_playlist || "";
+  }
+  return "";
+}
+
+async function castSavedPlaylist(item) {
+  beginOptimisticLoad();
+  try {
+    if (cfg) {
+      (cfg.general ??= {}).default_source = item.source;
+      for (const ch of CHANNELS) (cfg[ch.id] ??= {}).enabled = ch.id === item.source;
+      await api.send("/api/config", {
+        general: { default_source: item.source },
+        spotify: { enabled: item.source === "spotify" },
+        youtube_music: { enabled: item.source === "youtube_music" },
+        jellyfin: { enabled: item.source === "jellyfin" },
+        local_files: { enabled: false },
+      }, "PUT").catch(() => {});
+    }
+    const payload = item.source === "jellyfin" ? { playlist_id: item.url } : { url: item.url };
+    await api.send(`/api/source/${item.source}/cast`, payload);
+    _lastTypedUrls[item.source] = item.url;
+    cfg = await api.get("/api/config").catch(() => cfg);
+    toast(`Loaded "${item.name}"`);
+    refreshQueue(true);
+  } catch (err) {
+    _optLoadUntil = 0;
+    renderNowPlaying();
+    toast(err.message, true);
+  }
+}
+
+function renderSavedPlaylists(activeId) {
+  const wrap = $("#saved-playlists-wrap");
+  if (!wrap) return;
+  const supported = activeId === "spotify" || activeId === "youtube_music" || activeId === "jellyfin";
+  wrap.hidden = !supported;
+  if (!supported) return;
+
+  const list = Array.isArray(cfg?.saved_playlists) ? cfg.saved_playlists : [];
+  $("#saved-count").textContent = `${list.length} saved`;
+  const host = $("#saved-list");
+  host.innerHTML = "";
+  if (list.length === 0) {
+    const empty = document.createElement("span");
+    empty.style.cssText = "font-size:12px;color:var(--text-muted);";
+    empty.textContent = "Paste or load a link above, give it a custom name, and click Save for 1-click switching.";
+    host.appendChild(empty);
+    return;
+  }
+
+  list.forEach((item, idx) => {
+    const chip = document.createElement("div");
+    chip.className = "saved-chip";
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "saved-chip-load";
+    loadBtn.title = item.url;
+    loadBtn.addEventListener("click", () => castSavedPlaylist(item));
+
+    const tag = document.createElement("span");
+    tag.className = "saved-src-tag";
+    tag.textContent = getSourceTagLabel(item.source);
+
+    const nm = document.createElement("span");
+    nm.className = "saved-chip-name";
+    nm.textContent = item.name;
+
+    loadBtn.append(tag, nm);
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "saved-chip-del";
+    delBtn.setAttribute("aria-label", `Remove ${item.name}`);
+    delBtn.textContent = "x";
+    delBtn.addEventListener("click", async () => {
+      const next = list.filter((_, i) => i !== idx);
+      if (cfg) cfg.saved_playlists = next;
+      await applyConfigPatch({ saved_playlists: next }, { silent: true });
+      toast(`Removed "${item.name}"`);
+    });
+
+    chip.append(loadBtn, delBtn);
+    host.appendChild(chip);
+  });
+}
+
+function renderQueueItems() {
+  const listEl = $("#queue-list");
+  const countEl = $("#queue-count");
+  if (!listEl || !countEl) return;
+
+  const items = Array.isArray(_queueData?.items) ? _queueData.items : [];
+  const curIdx = Number(_queueData?.current_index ?? 0);
+  const q = ($("#queue-search")?.value || "").trim().toLowerCase();
+  const filtered = q
+    ? items.filter((it) => `${it.title || ""} ${it.artist || ""}`.toLowerCase().includes(q))
+    : items;
+
+  countEl.textContent = q
+    ? `${filtered.length}/${items.length} matched`
+    : `${items.length} ${items.length === 1 ? "track" : "tracks"}`;
+
+  listEl.innerHTML = "";
+  if (items.length === 0) {
+    const p = document.createElement("div");
+    p.style.cssText = "font-size:12.5px;color:var(--text-muted);padding:4px 2px;";
+    p.textContent = "Load a Spotify or YouTube Music playlist to view and jump between tracks.";
+    listEl.appendChild(p);
+    return;
+  }
+  if (filtered.length === 0) {
+    const p = document.createElement("div");
+    p.style.cssText = "font-size:12.5px;color:var(--text-muted);padding:4px 2px;";
+    p.textContent = "No queued track matches that search filter.";
+    listEl.appendChild(p);
+    return;
+  }
+
+  for (const item of filtered.slice(0, 120)) {
+    const isCur = item.index === curIdx;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "queue-item-btn" + (isCur ? " is-current" : "");
+    if (isCur) btn.setAttribute("aria-current", "true");
+    btn.addEventListener("click", () => jumpToQueueTrack(item.index));
+
+    const idxEl = document.createElement("span");
+    idxEl.className = "queue-idx";
+    idxEl.textContent = String(item.index + 1).padStart(2, "0");
+
+    const meta = document.createElement("span");
+    meta.className = "queue-meta";
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "queue-title";
+    titleEl.textContent = item.title || `Track ${item.index + 1}`;
+
+    meta.appendChild(titleEl);
+    if (item.artist) {
+      const artEl = document.createElement("span");
+      artEl.className = "queue-artist";
+      artEl.textContent = item.artist;
+      meta.appendChild(artEl);
+    }
+
+    const durEl = document.createElement("span");
+    durEl.className = "queue-dur";
+    durEl.textContent = item.duration_ms > 0 ? fmtTime(item.duration_ms) : "";
+
+    btn.append(idxEl, meta, durEl);
+    listEl.appendChild(btn);
+  }
+}
+
+async function refreshQueue(force = false) {
+  const activeId = state?.sources?.active || getEnabledSourceId();
+  if (activeId !== "spotify" && activeId !== "youtube_music") return;
+  const now = Date.now();
+  if (!force && activeId === _queueSource && now - _queueLastFetch < 2500) return;
+  if (!bridgeOnline) return;
+  _queueLastFetch = now;
+  _queueSource = activeId;
+  try {
+    _queueData = await api.get(`/api/source/${activeId}/queue`);
+    renderQueueItems();
+  } catch {
+    // keep previous snapshot if transient fetch fails
+  }
+}
+
+async function jumpToQueueTrack(index) {
+  const activeId = state?.sources?.active || getEnabledSourceId();
+  if (activeId !== "spotify" && activeId !== "youtube_music") return;
+  beginOptimisticLoad();
+  try {
+    await api.send(`/api/source/${activeId}/jump`, { index });
+    if (_queueData) _queueData.current_index = index;
+    renderQueueItems();
+    toast(`Jumped to track #${index + 1}`);
+    refreshQueue(true);
+  } catch (err) {
+    _optLoadUntil = 0;
+    renderNowPlaying();
+    toast(err.message, true);
+  }
+}
+
+function renderQueuePanel(activeId) {
+  const sec = $("#queue-section");
+  if (!sec) return;
+  const show = activeId === "spotify" || activeId === "youtube_music";
+  sec.hidden = !show;
+  if (!show) return;
+  if (_queueSource !== activeId) {
+    _queueData = null;
+    renderQueueItems();
+    refreshQueue(true);
+  } else {
+    refreshQueue(false);
+  }
 }
 
 function sameBands(a, b) {
@@ -2543,6 +3085,214 @@ function renderSettingsPage() {
   wireDynamicConfigInputs(grid);
 }
 
+// Zero-dependency ISO/IEC 18004 QR Code SVG generator (Byte mode, ECC-L, V1..V4).
+const QR_VER_L = [
+  { ver: 1, size: 21, data: 19, ec: 7,  align: [] },
+  { ver: 2, size: 25, data: 34, ec: 10, align: [6, 18] },
+  { ver: 3, size: 29, data: 55, ec: 15, align: [6, 22] },
+  { ver: 4, size: 33, data: 80, ec: 20, align: [6, 26] },
+];
+
+const QR_EXP = new Uint8Array(512);
+const QR_LOG = new Uint8Array(256);
+(() => {
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    QR_EXP[i] = x;
+    QR_EXP[i + 255] = x;
+    QR_LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;
+  }
+})();
+
+function qrGfMul(a, b) {
+  return (a === 0 || b === 0) ? 0 : QR_EXP[QR_LOG[a] + QR_LOG[b]];
+}
+
+function qrRsEc(data, ecLen) {
+  let gen = [1];
+  for (let i = 0; i < ecLen; i++) {
+    const next = new Array(gen.length + 1).fill(0);
+    for (let j = 0; j < gen.length; j++) {
+      next[j] ^= gen[j];
+      next[j + 1] ^= qrGfMul(gen[j], QR_EXP[i]);
+    }
+    gen = next;
+  }
+  const rem = new Array(ecLen).fill(0);
+  for (const byte of data) {
+    const factor = byte ^ rem[0];
+    rem.shift();
+    rem.push(0);
+    for (let j = 0; j < ecLen; j++) rem[j] ^= qrGfMul(gen[j + 1], factor);
+  }
+  return rem;
+}
+
+function qrMaskFn(mask, r, c) {
+  switch (mask) {
+    case 0: return ((r + c) & 1) === 0;
+    case 1: return (r & 1) === 0;
+    case 2: return (c % 3) === 0;
+    case 3: return ((r + c) % 3) === 0;
+    case 4: return ((Math.floor(r / 2) + Math.floor(c / 3)) & 1) === 0;
+    case 5: return (((r * c) & 1) + ((r * c) % 3)) === 0;
+    case 6: return ((((r * c) & 1) + ((r * c) % 3)) & 1) === 0;
+    case 7: return ((((r + c) & 1) + ((r * c) % 3)) & 1) === 0;
+    default: return false;
+  }
+}
+
+function qrApplyFormat(grid, size, mask) {
+  const data = (1 << 3) | mask; // EC Level L = 01
+  let rem = data << 10;
+  for (let i = 14; i >= 10; i--) {
+    if ((rem >> i) & 1) rem ^= 0x537 << (i - 10);
+  }
+  const bits = ((data << 10) | rem) ^ 0x5412;
+  const bit = (i) => (bits >> i) & 1;
+
+  for (let i = 0; i <= 5; i++) grid[8][i] = bit(14 - i);
+  grid[8][7] = bit(8);
+  grid[8][8] = bit(7);
+  grid[7][8] = bit(6);
+  for (let i = 0; i <= 5; i++) grid[5 - i][8] = bit(5 - i);
+
+  for (let i = 0; i <= 6; i++) grid[size - 1 - i][8] = bit(14 - i);
+  for (let i = 0; i <= 7; i++) grid[8][size - 8 + i] = bit(7 - i);
+}
+
+function qrPenalty(grid, size) {
+  let pen = 0;
+  for (let r = 0; r < size; r++) {
+    let runR = 1, runC = 1;
+    for (let k = 1; k < size; k++) {
+      runR = grid[r][k] === grid[r][k - 1] ? runR + 1 : 1;
+      if (runR === 5) pen += 3; else if (runR > 5) pen += 1;
+      runC = grid[k][r] === grid[k - 1][r] ? runC + 1 : 1;
+      if (runC === 5) pen += 3; else if (runC > 5) pen += 1;
+    }
+  }
+  for (let r = 0; r < size - 1; r++) {
+    for (let c = 0; c < size - 1; c++) {
+      const s = grid[r][c] + grid[r + 1][c] + grid[r][c + 1] + grid[r + 1][c + 1];
+      if (s === 0 || s === 4) pen += 3;
+    }
+  }
+  let dark = 0;
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) dark += grid[r][c];
+  }
+  const pct = (dark * 100) / (size * size);
+  pen += Math.floor(Math.abs(pct - 50) / 5) * 10;
+  return pen;
+}
+
+function renderQrSvg(text) {
+  const bytes = new TextEncoder().encode(text);
+  const spec = QR_VER_L.find((s) => bytes.length <= s.data - 2);
+  if (!spec) return "";
+  const { size, data: dataCap, ec: ecCap, align } = spec;
+
+  const bits = [];
+  const pushBits = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+  pushBits(0b0100, 4); // Byte mode
+  pushBits(bytes.length, 8);
+  for (const b of bytes) pushBits(b, 8);
+  const totalDataBits = dataCap * 8;
+  for (let i = 0; i < 4 && bits.length < totalDataBits; i++) bits.push(0);
+  while (bits.length % 8 !== 0) bits.push(0);
+  const dataBytes = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    let v = 0;
+    for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+    dataBytes.push(v);
+  }
+  for (let p = 0; dataBytes.length < dataCap; p++) dataBytes.push(p % 2 === 0 ? 0xec : 0x11);
+  const codewords = dataBytes.concat(qrRsEc(dataBytes, ecCap));
+
+  const base = Array.from({ length: size }, () => new Uint8Array(size));
+  const func = Array.from({ length: size }, () => new Uint8Array(size));
+  const setFunc = (r, c, v) => { base[r][c] = v ? 1 : 0; func[r][c] = 1; };
+
+  for (const [r0, c0] of [[0, 0], [0, size - 7], [size - 7, 0]]) {
+    for (let dr = -1; dr <= 7; dr++) {
+      for (let dc = -1; dc <= 7; dc++) {
+        const rr = r0 + dr, cc = c0 + dc;
+        if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+        const d = Math.max(Math.abs(dr - 3), Math.abs(dc - 3));
+        setFunc(rr, cc, d !== 2 && d !== 4);
+      }
+    }
+  }
+  for (const cr of align) {
+    for (const cc of align) {
+      if (func[cr][cc]) continue;
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          const d = Math.max(Math.abs(dr), Math.abs(dc));
+          setFunc(cr + dr, cc + dc, d === 0 || d === 2);
+        }
+      }
+    }
+  }
+  for (let i = 8; i <= size - 9; i++) {
+    if (!func[6][i]) setFunc(6, i, (i & 1) === 0);
+    if (!func[i][6]) setFunc(i, 6, (i & 1) === 0);
+  }
+  setFunc(size - 8, 8, 1);
+
+  for (let i = 0; i <= 8; i++) {
+    if (i !== 6) { func[8][i] = 1; func[i][8] = 1; }
+  }
+  for (let i = size - 8; i < size; i++) func[8][i] = 1;
+  for (let i = size - 7; i < size; i++) func[i][8] = 1;
+
+  let bitIdx = 0;
+  let up = true;
+  for (let col = size - 1; col > 0; col -= 2) {
+    if (col === 6) col--;
+    for (let step = 0; step < size; step++) {
+      const r = up ? size - 1 - step : step;
+      for (let dc = 0; dc < 2; dc++) {
+        const c = col - dc;
+        if (func[r][c]) continue;
+        const bytePos = bitIdx >> 3;
+        const bitPos = 7 - (bitIdx & 7);
+        base[r][c] = bytePos < codewords.length ? (codewords[bytePos] >> bitPos) & 1 : 0;
+        bitIdx++;
+      }
+    }
+    up = !up;
+  }
+
+  let bestGrid = null;
+  let bestPen = Infinity;
+  for (let mask = 0; mask < 8; mask++) {
+    const g = base.map((row) => row.slice());
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (!func[r][c] && qrMaskFn(mask, r, c)) g[r][c] ^= 1;
+      }
+    }
+    qrApplyFormat(g, size, mask);
+    const p = qrPenalty(g, size);
+    if (p < bestPen) { bestPen = p; bestGrid = g; }
+  }
+
+  const quiet = 2;
+  const dim = size + quiet * 2;
+  let rects = "";
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (bestGrid[r][c]) rects += `<rect x="${c + quiet}" y="${r + quiet}" width="1" height="1"/>`;
+    }
+  }
+  const safeUrl = text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  return `<svg role="img" viewBox="0 0 ${dim} ${dim}" aria-label="QR code for ${safeUrl}" shape-rendering="crispEdges"><rect width="${dim}" height="${dim}" fill="#F6F6F3"/><g fill="#0B0C0E">${rects}</g></svg>`;
+}
+
 function renderLanUrl() {
   const lanIp = state?.network?.lan_ip || "";
   const port = state?.network?.port || 8420;
@@ -2553,6 +3303,48 @@ function renderLanUrl() {
   if (faqEl && faqEl.textContent !== url) faqEl.textContent = url;
   const copyBtn = $("#copy-lan-url-btn");
   if (copyBtn) copyBtn.disabled = !lanIp;
+
+  const qrBox = $("#lan-qr-box");
+  if (qrBox) {
+    if (lanIp && _lastLanQr !== url) {
+      const svg = renderQrSvg(url);
+      if (svg) {
+        qrBox.innerHTML = svg;
+        _lastLanQr = url;
+      }
+    } else if (!lanIp && _lastLanQr !== "") {
+      _lastLanQr = "";
+      qrBox.innerHTML = `<span style="color:#0B0C0E;font-size:11px;font-weight:700;text-align:center;">Waiting for LAN IP...</span>`;
+    }
+  }
+}
+
+async function refreshDiagnostics(force = false) {
+  if (!bridgeOnline) return;
+  const now = Date.now();
+  if (!force && now - _lastDiagFetch < 2500) return;
+  _lastDiagFetch = now;
+  try {
+    const diag = await api.get("/api/diagnostics");
+    const tools = diag?.tools || {};
+    for (const [k, label] of [["yt_dlp", "yt-dlp"], ["ffmpeg", "ffmpeg"], ["deno", "deno"]]) {
+      const el = document.getElementById(`tool-${k}`);
+      if (!el) continue;
+      const t = tools[k];
+      const ok = Boolean(t?.ok);
+      el.dataset.ok = ok ? "true" : "false";
+      el.textContent = ok ? "OK" : "MISSING";
+      el.title = t?.path || `${label} ${ok ? "found" : "not found in PATH"}`;
+    }
+    const logBox = $("#live-log-box");
+    if (logBox && Array.isArray(diag?.logs)) {
+      const wasBottom = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 28;
+      logBox.textContent = diag.logs.length > 0 ? diag.logs.join("\n") : "No log entries captured yet.";
+      if (wasBottom) logBox.scrollTop = logBox.scrollHeight;
+    }
+  } catch {
+    // ignore transient offline error
+  }
 }
 
 function renderAll() {
@@ -2564,6 +3356,28 @@ function renderAll() {
   renderQuickEqAndDsp();
   renderLanUrl();
   if (activeView === "eq") renderEqPage();
+  if (activeView === "guide") refreshDiagnostics(false);
+}
+
+async function copyToClipboard(txt, okMsg, failMsg) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(txt);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = txt;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    toast(okMsg);
+  } catch {
+    toast(failMsg, true);
+  }
 }
 
 async function runTransport(action) {
@@ -2581,6 +3395,7 @@ async function runTransport(action) {
   renderNowPlaying();
   try {
     await api.send(`/api/source/${srcId}/${action}`);
+    if (action === "next" || action === "previous") refreshQueue(true);
   } catch (err) {
     toast(err.message, true);
   } finally {
@@ -2617,6 +3432,7 @@ function wireEvents() {
         renderAll();
         if (activeView === "settings") renderSettingsPage();
       }
+      if (btn.dataset.view === "guide") refreshDiagnostics(true);
     });
   });
 
@@ -2636,27 +3452,10 @@ function wireEvents() {
     $("#warn-banner").hidden = true;
   });
 
-  $("#copy-lan-url-btn").addEventListener("click", async () => {
+  $("#copy-lan-url-btn").addEventListener("click", () => {
     const txt = $("#lan-remote-url").textContent || "";
     if (!txt || txt.includes("[your-PC-IP]")) return;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(txt);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = txt;
-        ta.setAttribute("readonly", "");
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-      }
-      toast("Phone Remote URL copied");
-    } catch {
-      toast("Could not copy URL automatically", true);
-    }
+    copyToClipboard(txt, "Phone Remote URL copied", "Could not copy URL automatically");
   });
 
   // Transport buttons
@@ -2705,6 +3504,7 @@ function wireEvents() {
     e.preventDefault();
     const url = $("#sp-url").value.trim();
     if (!url) return;
+    _lastTypedUrls.spotify = url;
     if (/\/track\//.test(url) || /spotify:track:/.test(url)) {
       showWarn("Single track URLs can cause awkward gaps. Playlists or albums work best.");
     }
@@ -2712,7 +3512,9 @@ function wireEvents() {
     try {
       await api.send("/api/source/spotify/cast", { url });
       $("#sp-url").value = "";
+      if (cfg) (cfg.spotify ??= {}).default_playlist = url;
       toast("Resolving Spotify stream...");
+      refreshQueue(true);
     } catch (err) {
       _optLoadUntil = 0;
       renderNowPlaying();
@@ -2746,6 +3548,7 @@ function wireEvents() {
     e.preventDefault();
     const url = $("#yt-url").value.trim();
     if (!url) return;
+    _lastTypedUrls.youtube_music = url;
     const isPlaylist = /[?&]list=/.test(url) || /\/playlist\b/.test(url);
     if (!isPlaylist) {
       showWarn("Single video links work better as playlists for continuous driving radio.");
@@ -2755,6 +3558,7 @@ function wireEvents() {
       await api.send("/api/source/youtube_music/cast", { url });
       $("#yt-url").value = "";
       toast("Loading YouTube Music stream...");
+      refreshQueue(true);
     } catch (err) {
       _optLoadUntil = 0;
       renderNowPlaying();
@@ -2796,6 +3600,7 @@ function wireEvents() {
     e.preventDefault();
     const playlist_id = $("#jf-url").value.trim();
     if (!playlist_id) return;
+    _lastTypedUrls.jellyfin = playlist_id;
     beginOptimisticLoad();
     try {
       await api.send("/api/source/jellyfin/cast", { playlist_id });
@@ -2806,6 +3611,46 @@ function wireEvents() {
       renderNowPlaying();
       toast(err.message, true);
     }
+  });
+
+  // Saved playlists form, queue search & diagnostics controls
+  $("#saved-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const activeId = getEnabledSourceId();
+    if (activeId !== "spotify" && activeId !== "youtube_music" && activeId !== "jellyfin") {
+      toast("Select Spotify, YouTube Music, or Jellyfin first", true);
+      return;
+    }
+    const name = $("#saved-name").value.trim();
+    if (!name) {
+      toast("Enter a name for this saved playlist", true);
+      return;
+    }
+    const url = getActiveUrlCandidate(activeId);
+    if (!url) {
+      toast("Paste or load a playlist link above first", true);
+      return;
+    }
+    const cur = Array.isArray(cfg?.saved_playlists) ? cfg.saved_playlists : [];
+    const next = [...cur.filter((item) => item.name !== name), { name, source: activeId, url }];
+    if (cfg) cfg.saved_playlists = next;
+    $("#saved-name").value = "";
+    await applyConfigPatch({ saved_playlists: next }, { silent: true });
+    toast(`Saved "${name}"`);
+  });
+
+  $("#queue-search").addEventListener("input", () => {
+    renderQueueItems();
+  });
+
+  $("#diag-refresh-btn").addEventListener("click", () => {
+    refreshDiagnostics(true);
+  });
+
+  $("#diag-copy-btn").addEventListener("click", () => {
+    const txt = $("#live-log-box")?.textContent || "";
+    if (!txt) return;
+    copyToClipboard(txt, "Diagnostics logs copied", "Could not copy logs automatically");
   });
 
   // Local Files form + rescan

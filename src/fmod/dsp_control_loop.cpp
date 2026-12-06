@@ -4,6 +4,8 @@
 #include "fh6/audio_source_manager.hpp"
 #include "fh6/log.hpp"
 
+#include <windows.h>
+
 #include <chrono>
 #include <cstring>
 
@@ -176,6 +178,7 @@ void ControlLoop::run(const std::stop_token& tok) {
         }
 
         run_playback_state_machines(std::chrono::steady_clock::now());
+        poll_media_hotkeys(std::chrono::steady_clock::now());
         prev_calls_ = c;
 
         const float target = [this, active] {
@@ -318,6 +321,56 @@ void ControlLoop::run_playback_state_machines(time_point now) noexcept {
         quick_skip_armed_ = false;
     }
     prev_r10_ = r10;
+}
+
+void ControlLoop::poll_media_hotkeys(time_point now) noexcept {
+    using namespace std::chrono_literals;
+    constexpr auto kMediaKeyCooldown = 300ms;
+
+    std::shared_ptr<const PlaybackConfig> opts;
+    {
+        std::lock_guard lock{playback_opts_mtx_};
+        opts = playback_opts_;
+    }
+    if (!opts || !opts->media_hotkeys) {
+        prev_key_pp_ = prev_key_next_ = prev_key_prev_ = false;
+        return;
+    }
+
+    auto* active = bridge_.manager().active();
+    if (!active) return;
+
+    const bool down_pp   = (GetAsyncKeyState(VK_MEDIA_PLAY_PAUSE) & 0x8000) != 0;
+    const bool down_next = (GetAsyncKeyState(VK_MEDIA_NEXT_TRACK) & 0x8000) != 0;
+    const bool down_prev = (GetAsyncKeyState(VK_MEDIA_PREV_TRACK) & 0x8000) != 0;
+
+    if (now - last_media_key_ >= kMediaKeyCooldown) {
+        if (down_pp && !prev_key_pp_) {
+            last_media_key_ = now;
+            const auto st = active->playback_state();
+            if (st == PlaybackState::playing || st == PlaybackState::buffering) {
+                active->pause();
+                log::info("[ctrl] media hotkey: pause");
+            } else {
+                active->play();
+                log::info("[ctrl] media hotkey: play");
+            }
+        } else if (down_next && !prev_key_next_) {
+            last_media_key_ = now;
+            active->next();
+            bridge_.manager().ring().drain();
+            log::info("[ctrl] media hotkey: next");
+        } else if (down_prev && !prev_key_prev_) {
+            last_media_key_ = now;
+            active->previous();
+            bridge_.manager().ring().drain();
+            log::info("[ctrl] media hotkey: previous");
+        }
+    }
+
+    prev_key_pp_   = down_pp;
+    prev_key_next_ = down_next;
+    prev_key_prev_ = down_prev;
 }
 
 void ControlLoop::push_metadata() noexcept {

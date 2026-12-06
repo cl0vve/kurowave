@@ -122,6 +122,8 @@ Config load_config(const std::filesystem::path& path) {
         pick<bool>(pb, "prebuffer_next_track", cfg.playback.prebuffer_next_track);
     cfg.playback.show_track_notification =
         pick<bool>(pb, "show_track_notification", cfg.playback.show_track_notification);
+    cfg.playback.media_hotkeys =
+        pick<bool>(pb, "media_hotkeys", cfg.playback.media_hotkeys);
     try {
         if (pb.contains("equalizer_bands")) {
             const auto& arr = pb.at("equalizer_bands").as_array();
@@ -134,6 +136,23 @@ Config load_config(const std::filesystem::path& path) {
                 if (b < -6.f) b = -6.f;
                 if (b > 6.f)  b =  6.f;
                 cfg.playback.equalizer_bands[i] = b;
+            }
+        }
+    } catch (...) {}
+
+    try {
+        if (root.contains("saved_playlists") && root.at("saved_playlists").is_array()) {
+            for (const auto& entry : root.at("saved_playlists").as_array()) {
+                if (!entry.is_table()) continue;
+                SavedPlaylist item;
+                item.name   = pick<std::string>(entry, "name", "");
+                item.source = pick<std::string>(entry, "source", "");
+                item.url    = pick<std::string>(entry, "url", "");
+                if (!item.name.empty() && !item.url.empty() &&
+                    (item.source == "spotify" || item.source == "youtube_music" ||
+                     item.source == "jellyfin")) {
+                    cfg.saved_playlists.push_back(std::move(item));
+                }
             }
         }
     } catch (...) {}
@@ -282,6 +301,15 @@ void save_config(const std::filesystem::path& path, const Config& cfg) {
     e.kv("force_stereo_audio", cfg.playback.force_stereo_audio);
     e.kv("prebuffer_next_track", cfg.playback.prebuffer_next_track);
     e.kv("show_track_notification", cfg.playback.show_track_notification);
+    e.kv("media_hotkeys", cfg.playback.media_hotkeys);
+
+    for (const auto& sp : cfg.saved_playlists) {
+        if (sp.name.empty() || sp.url.empty()) continue;
+        e.out += "\n[[saved_playlists]]\n";
+        e.kv("name", sp.name);
+        e.kv("source", sp.source);
+        e.kv("url", sp.url);
+    }
 
     auto tmp  = path;
     tmp      += ".tmp";

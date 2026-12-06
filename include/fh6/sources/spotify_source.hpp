@@ -48,6 +48,9 @@ public:
     void set_shuffle(bool shuffle);
     void set_ffmpeg_path(std::filesystem::path p) { yt_->set_ffmpeg_path(std::move(p)); }
 
+    QueueSnapshot queue_snapshot() const { return yt_->queue_snapshot(); }
+    bool jump_to(std::size_t index)      { return yt_->jump_to(index); }
+
     TrackInfo current_track() const override { return yt_->current_track(); }
     PlaybackState playback_state() const noexcept override { return yt_->playback_state(); }
     AuthState auth_state() const noexcept override { return auth_; }

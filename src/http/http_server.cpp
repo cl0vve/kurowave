@@ -18,6 +18,7 @@
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <cstdint>
 #include <fstream>
 #include <mutex>
 #include <sstream>
@@ -67,6 +68,49 @@ std::string path_s(const std::filesystem::path& p) {
     return std::string{u8.begin(), u8.end()};
 }
 
+struct ToolStatus {
+    bool ok = false;
+    std::string resolved;
+};
+
+ToolStatus probe_tool(const std::filesystem::path& configured, const wchar_t* default_name) {
+    std::error_code ec;
+    auto search_on_path = [](const wchar_t* name) -> ToolStatus {
+        wchar_t buf[MAX_PATH]{};
+        DWORD n = SearchPathW(nullptr, name, L".exe", MAX_PATH, buf, nullptr);
+        if (n > 0 && n < MAX_PATH) {
+            return {true, path_s(std::filesystem::path{buf})};
+        }
+        return {false, {}};
+    };
+    if (!configured.empty()) {
+        if (std::filesystem::is_regular_file(configured, ec)) {
+            return {true, path_s(configured)};
+        }
+        if (!configured.has_parent_path()) {
+            if (auto s = search_on_path(configured.c_str()); s.ok) return s;
+        }
+        return {false, path_s(configured)};
+    }
+    return search_on_path(default_name);
+}
+
+json queue_to_json(const sources::QueueSnapshot& snap) {
+    json items = json::array();
+    for (const auto& it : snap.items) {
+        items.push_back(json{
+            {"index", it.index},
+            {"title", it.title},
+            {"artist", it.artist},
+            {"duration_ms", it.duration_ms},
+        });
+    }
+    return json{
+        {"current_index", snap.current_index},
+        {"items", std::move(items)},
+    };
+}
+
 json track_to_json(const TrackInfo& t) {
     return json{
         {"title", t.title},
@@ -104,6 +148,14 @@ json source_to_json(IAudioSource* s) {
 }
 
 json config_to_json(const Config& c) {
+    json saved = json::array();
+    for (const auto& sp : c.saved_playlists) {
+        saved.push_back(json{
+            {"name", sp.name},
+            {"source", sp.source},
+            {"url", sp.url},
+        });
+    }
     return json{
         {"general",
          json{
@@ -159,7 +211,9 @@ json config_to_json(const Config& c) {
              {"force_stereo_audio", c.playback.force_stereo_audio},
              {"prebuffer_next_track", c.playback.prebuffer_next_track},
              {"show_track_notification", c.playback.show_track_notification},
+             {"media_hotkeys", c.playback.media_hotkeys},
          }},
+        {"saved_playlists", std::move(saved)},
     };
 }
 
@@ -231,6 +285,8 @@ void apply_patch(Config& c, const json& j) {
             pull(*it, "prebuffer_next_track", c.playback.prebuffer_next_track);
         c.playback.show_track_notification =
             pull(*it, "show_track_notification", c.playback.show_track_notification);
+        c.playback.media_hotkeys =
+            pull(*it, "media_hotkeys", c.playback.media_hotkeys);
         c.playback.equalizer_enabled =
             pull(*it, "equalizer_enabled", c.playback.equalizer_enabled);
         if (auto bands = it->find("equalizer_bands");
@@ -243,6 +299,23 @@ void apply_patch(Config& c, const json& j) {
                 c.playback.equalizer_bands[i] = b;
             }
         }
+    }
+    if (auto it = j.find("saved_playlists"); it != j.end() && it->is_array()) {
+        std::vector<SavedPlaylist> next_list;
+        next_list.reserve(it->size());
+        for (const auto& entry : *it) {
+            if (!entry.is_object()) continue;
+            SavedPlaylist item;
+            item.name   = pull<std::string>(entry, "name", "");
+            item.source = pull<std::string>(entry, "source", "");
+            item.url    = pull<std::string>(entry, "url", "");
+            if (!item.name.empty() && !item.url.empty() &&
+                (item.source == "spotify" || item.source == "youtube_music" ||
+                 item.source == "jellyfin")) {
+                next_list.push_back(std::move(item));
+            }
+        }
+        c.saved_playlists = std::move(next_list);
     }
 }
 
@@ -607,10 +680,38 @@ struct HttpServer::Impl {
         if (m == "GET" && p == "/api/events")        return send_event_snapshot(client);
         if (m == "GET" && p == "/api/sources")       return ok(build_state()["sources"]);
         if (m == "GET" && p == "/api/config")        return ok(config_to_json(store.snapshot()));
+        if (m == "GET" && p == "/api/diagnostics") {
+            const auto cfg     = store.snapshot();
+            const auto yt_tool = probe_tool(cfg.youtube_music.yt_dlp_path, L"yt-dlp");
+            const auto ff_tool = probe_tool(cfg.general.ffmpeg_path, L"ffmpeg");
+            const auto dn_tool = probe_tool({}, L"deno");
+            auto st            = build_state();
+            return ok(json{
+                {"tools",
+                 json{
+                     {"yt_dlp", json{{"ok", yt_tool.ok}, {"path", yt_tool.resolved}}},
+                     {"ffmpeg", json{{"ok", ff_tool.ok}, {"path", ff_tool.resolved}}},
+                     {"deno",   json{{"ok", dn_tool.ok}, {"path", dn_tool.resolved}}},
+                 }},
+                {"audio",   std::move(st["audio"])},
+                {"network", std::move(st["network"])},
+                {"logs",    log::recent_lines(120)},
+            });
+        }
         if (m == "GET" && p == "/api/source/local_files/playlist") {
             auto* lf = find_typed<sources::LocalFileSource>("local_files");
             return lf ? ok(json{{"tracks", lf->playlist_snapshot()}})
                       : fail(404, "local_files not registered");
+        }
+        if (m == "GET" && p == "/api/source/youtube_music/queue") {
+            auto* yt = find_typed<sources::YouTubeMusicSource>("youtube_music");
+            return yt ? ok(queue_to_json(yt->queue_snapshot()))
+                      : fail(404, "youtube_music not registered");
+        }
+        if (m == "GET" && p == "/api/source/spotify/queue") {
+            auto* sp = find_typed<sources::SpotifySource>("spotify");
+            return sp ? ok(queue_to_json(sp->queue_snapshot()))
+                      : fail(404, "spotify not registered");
         }
 
         if (m == "PUT" && p == "/api/config") {
@@ -688,6 +789,23 @@ struct HttpServer::Impl {
             store.patch([shuffle](Config& c) { c.spotify.shuffle = shuffle; });
             return ok();
         }
+        auto try_jump = [&](auto* src, std::string_view missing_msg) {
+            if (!src) return fail(404, missing_msg);
+            auto j = json::parse(req.body);
+            if (!j.contains("index") || !j.at("index").is_number_integer())
+                return fail(400, "index required");
+            const auto raw_idx = j.at("index").get<std::int64_t>();
+            if (raw_idx < 0 || !src->jump_to(static_cast<std::size_t>(raw_idx)))
+                return fail(400, "index out of range");
+            if (mgr.active() == src) mgr.ring().drain();
+            return ok();
+        };
+        if (m == "POST" && p == "/api/source/youtube_music/jump")
+            return try_jump(find_typed<sources::YouTubeMusicSource>("youtube_music"),
+                            "youtube_music not registered");
+        if (m == "POST" && p == "/api/source/spotify/jump")
+            return try_jump(find_typed<sources::SpotifySource>("spotify"),
+                            "spotify not registered");
         if (m == "POST" && p == "/api/source/local_files/rescan") {
             auto* lf = find_typed<sources::LocalFileSource>("local_files");
             if (!lf) return fail(404, "local_files not registered");

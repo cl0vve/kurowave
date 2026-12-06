@@ -15,6 +15,18 @@
 
 namespace fh6::sources {
 
+struct QueueItem {
+    std::size_t index         = 0;
+    std::string title;
+    std::string artist;
+    std::uint64_t duration_ms = 0;
+};
+
+struct QueueSnapshot {
+    std::size_t current_index = 0;
+    std::vector<QueueItem> items;
+};
+
 // Streams audio via `yt-dlp | ffmpeg -f s16le -ar 48000 -ac 2`. The PCM pipe
 // is drained into the ring buffer by pump(). For playlist URLs we resolve the
 // item list up front (via --flat-playlist) so next() / previous() can walk it.
@@ -50,6 +62,9 @@ public:
     void set_shuffle(bool shuffle);
     void set_ffmpeg_path(std::filesystem::path p);
     void set_playback_options(const PlaybackConfig& opts) override;
+
+    QueueSnapshot queue_snapshot() const;
+    bool jump_to(std::size_t index);
 
     TrackInfo current_track() const override;
     PlaybackState playback_state() const noexcept override {

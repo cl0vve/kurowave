@@ -1,14 +1,19 @@
 #include "fh6/log.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <deque>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace fh6::log {
 
 namespace {
+constexpr std::size_t kRingCap = 200;
 std::FILE* g_file = nullptr;
+std::deque<std::string> g_ring;
 std::mutex g_mu;
 
 constexpr std::string_view level_name(Level l) noexcept {
@@ -48,12 +53,33 @@ void emit(Level level, std::string_view message) noexcept {
     std::snprintf(ts, sizeof(ts), "%04d-%02d-%02d %02d:%02d:%02d.%03lld", tm.tm_year + 1900,
                   tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, (long long)ms);
 
+    try {
+        std::string line;
+        const auto ln = level_name(level);
+        line.reserve(32 + message.size());
+        line.append(ts);
+        line.push_back(' ');
+        line.append(ln);
+        for (std::size_t k = ln.size(); k < 5; ++k) line.push_back(' ');
+        line.push_back(' ');
+        line.append(message);
+
+        std::scoped_lock lk{g_mu};
+        if (g_file) {
+            std::fwrite(line.data(), 1, line.size(), g_file);
+            std::fputc('\n', g_file);
+            std::fflush(g_file);
+        }
+        g_ring.push_back(std::move(line));
+        while (g_ring.size() > kRingCap) g_ring.pop_front();
+    } catch (...) {}
+}
+
+std::vector<std::string> recent_lines(std::size_t max_lines) {
     std::scoped_lock lk{g_mu};
-    if (g_file) {
-        std::fprintf(g_file, "%s %-5.*s %.*s\n", ts, (int)level_name(level).size(),
-                     level_name(level).data(), (int)message.size(), message.data());
-        std::fflush(g_file);
-    }
+    if (max_lines == 0 || g_ring.empty()) return {};
+    const std::size_t n = std::min(max_lines, g_ring.size());
+    return {g_ring.end() - static_cast<std::ptrdiff_t>(n), g_ring.end()};
 }
 
 } // namespace fh6::log

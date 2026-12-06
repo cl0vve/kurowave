@@ -243,8 +243,8 @@ void YouTubeMusicSource::resolve_queue_locked() {
     HANDLE err_log = open_stderr_log();
     const auto yt  = cfg_.yt_dlp_path.empty() ? L"yt-dlp" : cfg_.yt_dlp_path.wstring();
 
-    std::wstring cmd = quote(yt) + L" --ignore-config --encoding UTF-8 --socket-timeout 15 "
-                                   L"--retries 3 --no-abort-on-error --no-warnings "
+    std::wstring cmd = quote(yt) + L" --ignore-config --force-ipv4 --encoding UTF-8 --socket-timeout 15 "
+                                   L"--retries 5 --no-abort-on-error --no-warnings "
                                    L"--flat-playlist --skip-download --print \"%(id)s\" ";
     if (!cfg_.cookies_path.empty())
         cmd += L"--cookies " + quote(cfg_.cookies_path.wstring()) + L" ";
@@ -352,8 +352,9 @@ YouTubeMusicSource::spawn_pipe_locked(std::string_view url, std::size_t for_idx)
     // `--` terminates options so a URL starting with `-` isn't read as a flag.
     // `--no-playlist` keeps yt-dlp on the single video even if the resolved
     // queue item carries a leftover list= param.
-    std::wstring yt_cmd = quote(yt) + L" --ignore-config --encoding UTF-8 --socket-timeout 15 "
-                                      L"--retries 3 --fragment-retries 3 --no-abort-on-error "
+    std::wstring yt_cmd = quote(yt) + L" --ignore-config --force-ipv4 --encoding UTF-8 --socket-timeout 15 "
+                                      L"--retries 6 --fragment-retries 6 --retry-sleep 1 "
+                                      L"--http-chunk-size 1048576 --no-abort-on-error "
                                       L"--no-warnings --no-progress "
                                       L"--format bestaudio/best --no-playlist -o - ";
     if (!cfg_.cookies_path.empty())
@@ -370,8 +371,8 @@ YouTubeMusicSource::spawn_pipe_locked(std::string_view url, std::size_t for_idx)
 
     std::wstring tl_cmd;
     if (need_title_probe) {
-        tl_cmd = quote(yt) + L" --ignore-config --encoding UTF-8 --socket-timeout 15 "
-                             L"--retries 2 --no-abort-on-error "
+        tl_cmd = quote(yt) + L" --ignore-config --force-ipv4 --encoding UTF-8 --socket-timeout 15 "
+                             L"--retries 3 --no-abort-on-error "
                              L"--skip-download --no-warnings --no-playlist "
                              L"--print \"%(title)s\" "
                              L"--print \"%(uploader)s\" "
@@ -584,6 +585,44 @@ void YouTubeMusicSource::previous() {
     // Prefetch targets idx+1; previous() rewinds, so it's stale.
     discard_prefetch_locked();
     start_pipe_locked();   // buffering; pump() promotes to playing when PCM flows
+}
+
+QueueSnapshot YouTubeMusicSource::queue_snapshot() const {
+    std::scoped_lock lk{mu_};
+    QueueSnapshot snap;
+    snap.current_index = queue_idx_;
+    snap.items.reserve(queue_.size());
+    for (std::size_t i = 0; i < queue_.size(); ++i) {
+        QueueItem item;
+        item.index = i;
+        if (i < queue_meta_.size() && !queue_meta_[i].title.empty()) {
+            item.title       = queue_meta_[i].title;
+            item.artist      = queue_meta_[i].artist;
+            item.duration_ms = queue_meta_[i].duration_ms;
+        } else if (pipe_ && pipe_->for_queue_idx == i && !pipe_->info.title.empty()) {
+            item.title       = pipe_->info.title;
+            item.artist      = pipe_->info.artist;
+            item.duration_ms = pipe_->info.duration_ms;
+        } else {
+            item.title = queue_[i];
+        }
+        snap.items.push_back(std::move(item));
+    }
+    return snap;
+}
+
+bool YouTubeMusicSource::jump_to(std::size_t index) {
+    std::scoped_lock lk{mu_};
+    if (index >= queue_.size()) return false;
+    consecutive_failed_ = 0;
+    fallback_retried_   = false;
+    queue_idx_          = index;
+    if (promote_prefetch_locked(queue_idx_)) {
+        if (pipe_) state_.store(PlaybackState::playing, std::memory_order_release);
+        return true;
+    }
+    start_pipe_locked();
+    return true;
 }
 
 TrackInfo YouTubeMusicSource::current_track() const {

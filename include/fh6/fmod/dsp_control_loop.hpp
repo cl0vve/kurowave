@@ -57,6 +57,7 @@ private:
     // - raceStartPlayback from game_state_.race_active (FH6 radio_state
     //   +0x68 && +0x69) plus the race_restart helper at +0x80.
     void run_playback_state_machines(time_point now) noexcept;
+    void poll_media_hotkeys(time_point now) noexcept;
 
     // Discover the live RadioStreamFmod carrying our sample and point the
     // bridge + metadata injector at it. Used at startup and after a recovery
@@ -88,9 +89,13 @@ private:
     bool prev_race_         = false;
     bool prev_race_restart_ = false;
     bool quick_skip_armed_  = false;
+    bool prev_key_pp_       = false;
+    bool prev_key_next_     = false;
+    bool prev_key_prev_     = false;
     time_point last_r10_off_{};
     time_point last_race_event_{};
     time_point last_skip_cmd_{};
+    time_point last_media_key_{};
 
     std::jthread thread_;
 };

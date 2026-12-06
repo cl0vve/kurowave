@@ -12,9 +12,12 @@
 #include "fh6/fmod/pe_image.hpp"
 #include "fh6/fmod/sig_scanner.hpp"
 #include "fh6/http/http_server.hpp"
+#include "fh6/log.hpp"
 #include "fh6/playback_dsp.hpp"
 #include "fh6/ring_buffer.hpp"
 #include "fh6/sources/local_file_source.hpp"
+#include "fh6/sources/spotify_source.hpp"
+#include "fh6/sources/youtube_music_source.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -323,6 +326,11 @@ void test_config_roundtrip_and_store() {
     def.audio.output_gain             = 0.45f;
     def.playback.equalizer_enabled    = true;
     def.playback.equalizer_bands      = {3.0f, 1.5f, -1.0f, 1.5f, 3.5f};
+    def.playback.media_hotkeys        = false;
+    def.saved_playlists = {
+        {"Wangan Mix", "spotify", "https://open.spotify.com/playlist/12345"},
+        {"City Pop", "youtube_music", "https://music.youtube.com/playlist?list=PLabc"},
+    };
     fh6::save_config(tmp, def);
 
     auto loaded = fh6::load_config(tmp);
@@ -331,6 +339,12 @@ void test_config_roundtrip_and_store() {
     ASSERT_EQ(loaded.spotify.default_playlist, def.spotify.default_playlist);
     ASSERT_TRUE(std::fabs(loaded.audio.output_gain - 0.45f) < 1e-4f);
     ASSERT_EQ(loaded.playback.equalizer_enabled, true);
+    ASSERT_EQ(loaded.playback.media_hotkeys, false);
+    ASSERT_EQ(loaded.saved_playlists.size(), std::size_t{2});
+    ASSERT_EQ(loaded.saved_playlists[0].name, std::string("Wangan Mix"));
+    ASSERT_EQ(loaded.saved_playlists[0].source, std::string("spotify"));
+    ASSERT_EQ(loaded.saved_playlists[1].name, std::string("City Pop"));
+    ASSERT_EQ(loaded.saved_playlists[1].source, std::string("youtube_music"));
     ASSERT_TRUE(std::fabs(loaded.playback.equalizer_bands[0] - 3.0f) < 1e-4f);
 
     fh6::ConfigStore store{tmp, loaded};
@@ -447,15 +461,28 @@ void test_http_server_and_ui_contract() {
     ASSERT_EQ(opt_r.status, 200);
     ASSERT_TRUE(std::fabs(bridge.gain() - 1.0f) < 1e-5f);
 
-    // PUT /api/config clamps EQ bands to [-6, +6] and ignores invalid race_start_playback
+    // PUT /api/config clamps EQ bands to [-6, +6], ignores invalid race_start_playback,
+    // and persists media_hotkeys + valid saved_playlists
     auto put_r = http_request(
         port, "PUT", "/api/config",
-        R"({"playback":{"equalizer_enabled":true,"equalizer_bands":[12.0,-15.0,0,1.5,3],"race_start_playback":"bogus"}})");
+        R"({"playback":{"equalizer_enabled":true,"equalizer_bands":[12.0,-15.0,0,1.5,3],"race_start_playback":"bogus","media_hotkeys":false},"saved_playlists":[{"name":"Touge Night","source":"spotify","url":"https://open.spotify.com/playlist/xyz"},{"name":"Bad","source":"local_files","url":"ignored"}]})");
     ASSERT_EQ(put_r.status, 200);
     auto cj = nlohmann::json::parse(put_r.body);
     ASSERT_TRUE(std::fabs(cj["playback"]["equalizer_bands"][0].get<float>() - 6.0f) < 1e-4f);
     ASSERT_TRUE(std::fabs(cj["playback"]["equalizer_bands"][1].get<float>() + 6.0f) < 1e-4f);
     ASSERT_EQ(cj["playback"]["race_start_playback"].get<std::string>(), std::string("ignore"));
+    ASSERT_EQ(cj["playback"]["media_hotkeys"].get<bool>(), false);
+    ASSERT_EQ(cj["saved_playlists"].size(), std::size_t{1});
+    ASSERT_EQ(cj["saved_playlists"][0]["name"].get<std::string>(), std::string("Touge Night"));
+
+    auto diag_r = http_request(port, "GET", "/api/diagnostics");
+    ASSERT_EQ(diag_r.status, 200);
+    auto dj = nlohmann::json::parse(diag_r.body);
+    ASSERT_TRUE(dj.contains("tools") && dj["tools"].contains("yt_dlp"));
+    ASSERT_TRUE(dj["tools"]["yt_dlp"]["ok"].is_boolean());
+    ASSERT_TRUE(dj["tools"]["ffmpeg"]["ok"].is_boolean());
+    ASSERT_TRUE(dj["tools"]["deno"]["ok"].is_boolean());
+    ASSERT_TRUE(dj.contains("logs") && dj["logs"].is_array());
 
     // Switch to unknown source returns 404
     auto bad_sw = http_request(port, "POST", "/api/source/switch", R"({"source":"nonexistent"})");
@@ -614,6 +641,98 @@ void test_radio_instance_selector_prefers_live_fallback() {
     ASSERT_EQ(chosen->radio_stream, p0);
 }
 
+void test_log_recent_lines() {
+    for (int i = 0; i < 220; ++i) {
+        fh6::log::info("log-ring-item-{}", i);
+    }
+    auto last5 = fh6::log::recent_lines(5);
+    ASSERT_EQ(last5.size(), std::size_t{5});
+    ASSERT_TRUE(last5.back().find("log-ring-item-219") != std::string::npos);
+
+    auto all = fh6::log::recent_lines(250);
+    ASSERT_EQ(all.size(), std::size_t{200});
+    ASSERT_TRUE(all.front().find("log-ring-item-20") != std::string::npos);
+    ASSERT_TRUE(all.back().find("log-ring-item-219") != std::string::npos);
+}
+
+void test_youtube_queue_snapshot_and_jump_and_http() {
+    namespace fs = std::filesystem;
+    const fs::path tmp_cfg = fs::temp_directory_path() / "kurowave_queue_test_config.toml";
+    std::error_code ec;
+    fs::remove(tmp_cfg, ec);
+
+    fh6::Config cfg;
+    cfg.youtube_music.enabled     = true;
+    cfg.youtube_music.shuffle     = false;
+    cfg.youtube_music.yt_dlp_path = R"(Z:\__nonexistent_yt_dlp__.exe)";
+    cfg.spotify.enabled           = true;
+    cfg.spotify.shuffle           = false;
+
+    fh6::ConfigStore store{tmp_cfg, cfg};
+    fh6::AudioSourceManager mgr(65536);
+
+    auto yt_ptr = std::make_unique<fh6::sources::YouTubeMusicSource>(cfg.youtube_music, fs::path{});
+    auto* yt    = yt_ptr.get();
+    yt->load_external_queue(
+        {"ytsearch1:Track A", "ytsearch1:Track B", "ytsearch1:Track C"},
+        {
+            fh6::TrackInfo{"Song One", "Artist 1", "", "", 180000, 0},
+            fh6::TrackInfo{"Song Two", "Artist 2", "", "", 210000, 0},
+            fh6::TrackInfo{"Song Three", "Artist 3", "", "", 240000, 0},
+        });
+    mgr.register_source(std::move(yt_ptr));
+    mgr.register_source(std::make_unique<fh6::sources::SpotifySource>(
+        cfg.spotify, cfg.youtube_music, fs::path{}));
+    ASSERT_TRUE(mgr.switch_to("youtube_music"));
+
+    auto snap = yt->queue_snapshot();
+    ASSERT_EQ(snap.current_index, std::size_t{0});
+    ASSERT_EQ(snap.items.size(), std::size_t{3});
+    ASSERT_EQ(snap.items[1].title, std::string("Song Two"));
+    ASSERT_EQ(snap.items[2].artist, std::string("Artist 3"));
+
+    ASSERT_TRUE(yt->jump_to(2));
+    ASSERT_EQ(yt->queue_snapshot().current_index, std::size_t{2});
+    ASSERT_TRUE(!yt->jump_to(99));
+    ASSERT_EQ(yt->queue_snapshot().current_index, std::size_t{2});
+
+    fh6::fmod_bridge::FMODFns fns{};
+    fh6::fmod_bridge::DSPBridge bridge(mgr, fns);
+    const uint16_t port = pick_free_port();
+    fh6::http::HttpServer srv{mgr, bridge, store, port, {}};
+
+    HttpResp q_resp;
+    for (int i = 0; i < 20; ++i) {
+        try {
+            q_resp = http_request(port, "GET", "/api/source/youtube_music/queue");
+            if (q_resp.status == 200) break;
+        } catch (...) {
+            Sleep(50);
+        }
+    }
+    ASSERT_EQ(q_resp.status, 200);
+    auto qj = nlohmann::json::parse(q_resp.body);
+    ASSERT_EQ(qj["current_index"].get<std::size_t>(), std::size_t{2});
+    ASSERT_EQ(qj["items"].size(), std::size_t{3});
+    ASSERT_EQ(qj["items"][0]["title"].get<std::string>(), std::string("Song One"));
+
+    auto jmp_ok = http_request(port, "POST", "/api/source/youtube_music/jump", R"({"index":1})");
+    ASSERT_EQ(jmp_ok.status, 200);
+    auto qj2 = nlohmann::json::parse(http_request(port, "GET", "/api/source/youtube_music/queue").body);
+    ASSERT_EQ(qj2["current_index"].get<std::size_t>(), std::size_t{1});
+
+    ASSERT_EQ(http_request(port, "POST", "/api/source/youtube_music/jump", R"({"index":99})").status, 400);
+    ASSERT_EQ(http_request(port, "POST", "/api/source/youtube_music/jump", R"({"index":-1})").status, 400);
+
+    auto sp_q = http_request(port, "GET", "/api/source/spotify/queue");
+    ASSERT_EQ(sp_q.status, 200);
+    auto spj = nlohmann::json::parse(sp_q.body);
+    ASSERT_EQ(spj["items"].size(), std::size_t{0});
+    ASSERT_EQ(http_request(port, "POST", "/api/source/spotify/jump", R"({"index":0})").status, 400);
+
+    fs::remove(tmp_cfg, ec);
+}
+
 } // namespace
 
 int main() {
@@ -629,6 +748,8 @@ int main() {
     run_test("LocalFileSource real WAV decoding, EQ, and RingBuffer pump", test_local_file_source_wav_decode);
     run_test("PEImage parser and SigScanner safe negative lookups", test_pe_image_and_sig_scanner);
     run_test("RadioInstance selector prefers live fallback track", test_radio_instance_selector_prefers_live_fallback);
+    run_test("Log ring buffer keeps bounded recent lines", test_log_recent_lines);
+    run_test("YouTube/Spotify queue snapshot, jump_to, and HTTP API", test_youtube_queue_snapshot_and_jump_and_http);
 
     WSACleanup();
     std::cout << "\nSummary: " << g_passed << " passed, " << g_failed << " failed.\n";
