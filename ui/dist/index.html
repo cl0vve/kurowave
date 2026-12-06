@@ -1,0 +1,2883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KuroWave | Forza Horizon 6 Radio Cockpit</title>
+<link rel="icon" type="image/png" href="kurowave-mark.png">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg-void: #0A0B0E;
+    --bg-console: #12141A;
+    --bg-well: #0D0F14;
+    --bg-elevated: #181B23;
+    --text-primary: #F3F5F8;
+    --text-secondary: #A0A8B8;
+    --text-muted: #848D9E;
+    --accent-fill: #C62835;
+    --accent-hover: #B2202C;
+    --accent-text: #F25460;
+    --accent-track: #E63946;
+    --status-ok: #4ADE80;
+    --status-warn: #FBBF24;
+    --status-err: #F87171;
+    --border-subtle: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --radius-panel: 12px;
+    --radius-control: 8px;
+    --font-ui: "Segoe UI Variable Display", "Bahnschrift", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    background: var(--bg-void);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    line-height: 1.5;
+    overflow-x: clip;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--bg-void);
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    overflow-x: clip;
+  }
+
+  /* Accessible interactive affordance (R-39) and keyboard focus visibility (R-32) */
+  :where(a[href], button, summary, select, input[type="range"], input[type="checkbox"], label[for]) {
+    cursor: pointer;
+  }
+  :where(button:disabled, select:disabled, input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.52;
+  }
+  :where(a[href], button, input, select, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--accent-track);
+    outline-offset: 2px;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* ── Top Head-Unit Bezel ───────────────────────────────────────────────── */
+  .bezel {
+    background: var(--bg-console);
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+
+  .bezel-inner {
+    max-width: 1260px;
+    margin: 0 auto;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .brand-cluster {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    display: block;
+  }
+
+  .brand-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .brand-name {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+    line-height: 1.15;
+  }
+
+  .signal-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+  }
+
+  .signal-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+  }
+  .signal-pill[data-tone="ok"] { color: var(--status-ok); }
+  .signal-pill[data-tone="ok"] .signal-dot { background: var(--status-ok); }
+  .signal-pill[data-tone="warn"] { color: var(--status-warn); }
+  .signal-pill[data-tone="warn"] .signal-dot { background: var(--status-warn); }
+  .signal-pill[data-tone="err"] { color: var(--status-err); }
+  .signal-pill[data-tone="err"] .signal-dot { background: var(--status-err); }
+
+  .mode-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 4px;
+  }
+
+  .nav-btn {
+    position: relative;
+    background: transparent;
+    border: 0;
+    border-radius: 7px;
+    padding: 10px 16px;
+    min-height: 44px;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .nav-btn:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .nav-btn[aria-current="page"] {
+    color: var(--text-primary);
+    background: var(--bg-elevated);
+  }
+
+  .nav-btn[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 4px;
+    border-block-end: 2px solid var(--accent-track);
+  }
+
+  .bezel-telemetry {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .hud-readout {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .hud-readout .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+  }
+
+  /* ── Offline / Warning Banners ─────────────────────────────────────────── */
+  .banner-slot {
+    max-width: 1260px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 12px 20px 0;
+  }
+  .banner-slot[hidden] { display: none; }
+
+  .alert-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 16px;
+    border-radius: var(--radius-control);
+    background: var(--bg-console);
+    border: 1px solid rgba(248, 113, 113, 0.35);
+    color: var(--text-primary);
+    font-size: 13.5px;
+  }
+  .alert-bar[data-kind="warn"] {
+    border-color: rgba(251, 191, 36, 0.4);
+  }
+  .alert-bar-msg {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .alert-bar-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 4px;
+    background: rgba(248, 113, 113, 0.16);
+    color: var(--status-err);
+    flex-shrink: 0;
+  }
+  .alert-bar[data-kind="warn"] .alert-bar-tag {
+    background: rgba(251, 191, 36, 0.16);
+    color: var(--status-warn);
+  }
+
+  /* ── Main Shell ────────────────────────────────────────────────────────── */
+  main.cockpit-main {
+    flex: 1;
+    width: 100%;
+    max-width: 1260px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+
+  .view-panel[hidden] { display: none; }
+
+  .panel {
+    background: var(--bg-console);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+  }
+
+  .section-heading {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+
+  /* ── Deck View: Asymmetric 2-Column Landscape Cockpit ──────────────────── */
+  .deck-grid {
+    display: grid;
+    grid-template-columns: minmax(340px, 43%) minmax(0, 1fr);
+    gap: 20px;
+    align-items: stretch;
+  }
+
+  /* Left Column: Now Playing Instrument Stage */
+  .stage-panel {
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+  }
+
+  .stage-top {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .stage-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .play-state-label {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+  .play-state-label[data-state="playing"] { color: var(--status-ok); }
+  .play-state-label[data-state="buffering"] { color: var(--status-warn); }
+
+  .art-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .art-frame {
+    width: 220px;
+    height: 220px;
+    aspect-ratio: 1 / 1;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .art-cover {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: opacity 0.2s ease;
+  }
+
+  .art-idle-mark {
+    width: 96px;
+    height: 96px;
+    opacity: 0.88;
+    display: block;
+  }
+
+  .track-meta {
+    min-width: 0;
+  }
+
+  .track-title {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--text-primary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  .track-artist {
+    margin: 5px 0 0;
+    font-size: 14.5px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .track-album {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .progress-wrap {
+    margin-top: 4px;
+  }
+
+  .progress-track {
+    height: 6px;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent-track);
+    transition: width 0.25s linear;
+  }
+
+  .progress-times {
+    margin-top: 6px;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  /* Tactile Transport Bar */
+  .transport-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .btn-tactile {
+    min-height: 48px;
+    padding: 0 12px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+  }
+  .btn-tactile:hover:not(:disabled) {
+    background: #222631;
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+  .btn-tactile:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-crimson {
+    min-height: 48px;
+    padding: 0 18px;
+    border-radius: var(--radius-control);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: var(--accent-fill);
+    color: #FFFFFF;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background-color 0.14s ease, transform 0.08s ease;
+  }
+  .btn-crimson:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  .btn-crimson:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-tactile.is-active {
+    border-color: var(--accent-track);
+    color: var(--accent-text);
+    background: rgba(230, 57, 70, 0.12);
+  }
+
+  /* Master Gain Strip */
+  .gain-strip {
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 13px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .gain-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .gain-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+
+  .gain-value {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  input[type="range"].deck-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 24px;
+    background: transparent;
+    margin: 0;
+  }
+  input[type="range"].deck-slider::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: #232734;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  input[type="range"].deck-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -7px;
+    border-radius: 4px;
+    background: var(--text-primary);
+    border: 2px solid var(--accent-track);
+  }
+  input[type="range"].deck-slider::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background: #232734;
+  }
+  input[type="range"].deck-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    background: var(--text-primary);
+    border: 2px solid var(--accent-track);
+  }
+
+  .gain-presets {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .chip-btn {
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-console);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+  }
+  .chip-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
+  .chip-btn[aria-pressed="true"],
+  .chip-btn.is-current {
+    color: var(--text-primary);
+    border-color: var(--accent-track);
+    background: rgba(230, 57, 70, 0.14);
+  }
+
+  /* Right Column: Tuner & Source Console */
+  .console-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .console-section {
+    padding: 18px 20px;
+  }
+
+  .channel-grid {
+    margin-top: 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .ch-btn {
+    position: relative;
+    min-height: 70px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-well);
+    color: var(--text-primary);
+    text-align: left;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .ch-btn:hover {
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+  }
+  .ch-btn[aria-pressed="true"] {
+    background: var(--bg-elevated);
+    border-color: var(--accent-track);
+  }
+  .ch-btn[aria-pressed="true"]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--accent-track);
+  }
+
+  .ch-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--bg-console);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  .ch-btn[aria-pressed="true"] .ch-icon {
+    color: var(--accent-text);
+    border-color: rgba(230, 57, 70, 0.35);
+  }
+
+  .ch-meta {
+    min-width: 0;
+    flex: 1;
+  }
+  .ch-code {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.06em;
+  }
+  .ch-name {
+    display: block;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ch-status {
+    display: block;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ch-status[data-tone="warn"] { color: var(--status-warn); }
+  .ch-status[data-tone="err"] { color: var(--status-err); }
+  .ch-status[data-tone="ok"] { color: var(--status-ok); }
+
+  /* Source Well */
+  .source-well-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .source-sub {
+    margin: 0 0 14px;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+  }
+
+  .field-label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .input-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .text-input, .select-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 13px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-well);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 14px;
+    transition: border-color 0.15s ease;
+  }
+  .text-input::placeholder {
+    color: var(--text-muted);
+  }
+  .text-input:focus, .select-input:focus {
+    border-color: var(--text-primary);
+  }
+
+  .local-tracks-box {
+    margin-top: 12px;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .local-tracks-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .local-tracks-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: 118px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .local-tracks-list li {
+    padding: 4px 6px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.02);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Quick EQ + DSP Strip */
+  .quick-eq-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .eq-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .dsp-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .dsp-cell {
+    min-width: 0;
+  }
+  .dsp-key {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+  .dsp-val {
+    display: block;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ── Equalizer View ────────────────────────────────────────────────────── */
+  .page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .page-title {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .page-subtitle {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+  }
+
+  .eq-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .eq-card {
+    padding: 22px;
+  }
+
+  .eq-band-row {
+    display: grid;
+    grid-template-columns: 70px 1fr 62px;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  .eq-band-row:last-child { border-bottom: 0; }
+  .eq-freq {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .eq-db {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    text-align: right;
+  }
+
+  /* ── Settings View ─────────────────────────────────────────────────────── */
+  .settings-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+
+  .sp-card {
+    padding: 20px 22px;
+  }
+  .sp-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .sp-card-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+  }
+
+  .sp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  .sp-row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .sp-row.vertical {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .sp-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .sp-label {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .sp-desc {
+    display: block;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+    overflow-wrap: anywhere;
+  }
+  .sp-control {
+    width: 190px;
+    flex-shrink: 0;
+  }
+
+  /* Native Switch Control */
+  .switch-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 52px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+  .switch-input {
+    position: relative;
+    appearance: none;
+    -webkit-appearance: none;
+    width: 48px;
+    height: 28px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--bg-well);
+    border: 1px solid var(--border-strong);
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+  }
+  .switch-input::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+    transition: transform 0.16s ease, background-color 0.16s ease;
+  }
+  .switch-input:checked {
+    background: var(--accent-fill);
+    border-color: var(--accent-track);
+  }
+  .switch-input:checked::after {
+    transform: translateX(20px);
+    background: #FFFFFF;
+  }
+
+  .save-status {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .save-status[data-state="saving"] { color: var(--status-warn); }
+  .save-status[data-state="saved"] { color: var(--status-ok); }
+  .save-status[data-state="error"] { color: var(--status-err); }
+
+  /* ── Guide View & Credits ──────────────────────────────────────────────── */
+  .guide-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .faq-list {
+    padding: 8px 20px;
+  }
+  .faq-item {
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .faq-item:last-child { border-bottom: 0; }
+  .faq-item h3 {
+    margin: 0;
+  }
+  .faq-trigger {
+    width: 100%;
+    min-height: 52px;
+    padding: 14px 0;
+    background: transparent;
+    border: 0;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .faq-trigger:hover {
+    color: #FFFFFF;
+  }
+  .faq-trigger svg {
+    flex-shrink: 0;
+    transition: transform 0.16s ease;
+  }
+  .faq-trigger[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+  .faq-body {
+    padding: 0 0 16px;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    line-height: 1.65;
+  }
+  .faq-body[hidden] { display: none; }
+  .faq-body code, .code-block {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    color: var(--text-primary);
+  }
+  .faq-body code {
+    padding: 2px 6px;
+  }
+  .code-block {
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    overflow-x: auto;
+  }
+
+  .credits-card {
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .credits-card p {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  .credits-links {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .credits-links a,
+  .footer-link {
+    color: var(--text-primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .credits-links a:hover,
+  .footer-link:hover {
+    color: var(--accent-text);
+  }
+
+  /* ── Native Confirm Dialog ─────────────────────────────────────────────── */
+  dialog.kw-dialog {
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--bg-console);
+    color: var(--text-primary);
+    width: min(400px, calc(100vw - 32px));
+    max-width: 100%;
+  }
+  dialog.kw-dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog.kw-dialog::backdrop {
+    background: rgba(5, 6, 9, 0.78);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  .dialog-inner {
+    padding: 22px;
+  }
+  .dialog-title {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .dialog-desc {
+    margin: 0 0 20px;
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.55;
+  }
+  .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  /* ── Toast & Spinner ───────────────────────────────────────────────────── */
+  .toast-region {
+    position: fixed;
+    bottom: 22px;
+    right: 22px;
+    z-index: 40;
+    pointer-events: none;
+  }
+  .toast-msg {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--text-primary);
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  }
+  .toast-msg.is-err {
+    border-color: rgba(248, 113, 113, 0.55);
+    color: var(--status-err);
+  }
+
+  .spinner {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-top-color: #FFFFFF;
+    animation: spin 0.75s linear infinite;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .spinner.lg {
+    width: 24px;
+    height: 24px;
+    border-width: 2.5px;
+    border-top-color: var(--accent-track);
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* ── Footer ────────────────────────────────────────────────────────────── */
+  footer.cockpit-footer {
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg-console);
+    padding: 10px 20px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .footer-inner {
+    max-width: 1260px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 18px;
+  }
+
+  /* ── Tablet & Compact Laptop Reflow (641px .. 980px) ───────────────────── */
+  @media (max-width: 980px) {
+    .bezel-telemetry { display: none; }
+    .deck-grid {
+      grid-template-columns: 1fr;
+    }
+    .stage-top {
+      flex-direction: row;
+      align-items: center;
+    }
+    .art-frame {
+      width: 132px;
+      height: 132px;
+    }
+    .art-idle-mark {
+      width: 64px;
+      height: 64px;
+    }
+    .track-meta {
+      flex: 1;
+    }
+    .eq-layout, .settings-grid, .guide-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* ── Mobile Phone Reflow (<= 640px) ────────────────────────────────────── */
+  @media (max-width: 640px) {
+    .bezel-inner {
+      flex-direction: column;
+      align-items: stretch;
+      padding: 10px 14px;
+      gap: 10px;
+    }
+    .mode-nav {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .nav-btn {
+      padding: 8px 4px;
+      font-size: 13px;
+      text-align: center;
+    }
+    .banner-slot {
+      padding: 10px 14px 0;
+    }
+    main.cockpit-main {
+      padding: 14px;
+    }
+    .stage-panel {
+      padding: 16px;
+    }
+    .stage-top {
+      flex-direction: row;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .art-frame {
+      width: 78px;
+      height: 78px;
+    }
+    .art-idle-mark {
+      width: 42px;
+      height: 42px;
+    }
+    .track-title {
+      font-size: 17px;
+    }
+    .transport-bar {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .console-section {
+      padding: 16px;
+    }
+    .channel-grid {
+      grid-template-columns: 1fr;
+    }
+    .input-row {
+      flex-direction: column;
+    }
+    .eq-preset-grid, .dsp-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .sp-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .sp-control {
+      width: 100%;
+    }
+    .eq-band-row {
+      grid-template-columns: 58px 1fr 56px;
+      gap: 8px;
+    }
+    .toast-region {
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header class="bezel">
+  <div class="bezel-inner">
+    <div class="brand-cluster">
+      <img src="kurowave-mark.png" width="34" height="34" alt="KuroWave logo" class="brand-mark" fetchpriority="high">
+      <div class="brand-titles">
+        <h1 class="brand-name">KUROWAVE</h1>
+        <div class="signal-pill" id="bridge-pill" data-tone="muted">
+          <span class="signal-dot" aria-hidden="true"></span>
+          <span id="bridge-text">Connecting to bridge...</span>
+        </div>
+      </div>
+    </div>
+
+    <nav class="mode-nav" aria-label="Primary">
+      <button type="button" class="nav-btn" data-view="deck" aria-current="page">Deck</button>
+      <button type="button" class="nav-btn" data-view="eq">Equalizer</button>
+      <button type="button" class="nav-btn" data-view="settings">Settings</button>
+      <button type="button" class="nav-btn" data-view="guide">Guide</button>
+    </nav>
+
+    <div class="bezel-telemetry">
+      <div class="hud-readout">
+        <span id="hud-channel">CH --</span>
+        <span class="mono" id="hud-gain">--%</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="banner-slot" id="offline-banner" hidden>
+  <div class="alert-bar" role="status">
+    <div class="alert-bar-msg">
+      <span class="alert-bar-tag">OFFLINE</span>
+      <span>Bridge unreachable on port 8420. Start Forza Horizon 6 and switch to Streamer Mode (KuroWave).</span>
+    </div>
+    <button type="button" class="btn-tactile" id="retry-state-btn" style="min-height:44px;">Retry</button>
+  </div>
+</div>
+
+<div class="banner-slot" id="warn-banner" hidden>
+  <div class="alert-bar" data-kind="warn" role="alert">
+    <div class="alert-bar-msg">
+      <span class="alert-bar-tag">NOTICE</span>
+      <span id="warn-banner-text"></span>
+    </div>
+    <button type="button" class="btn-tactile" id="warn-dismiss-btn" aria-label="Dismiss notice" style="min-height:44px;">Dismiss</button>
+  </div>
+</div>
+
+<main class="cockpit-main">
+
+  <!-- ══ VIEW: DECK ════════════════════════════════════════════════════════ -->
+  <section id="view-deck" class="view-panel" aria-label="Cockpit Deck">
+    <div class="deck-grid">
+
+      <!-- Left Column: Now Playing Instrument Stage -->
+      <article class="panel stage-panel" aria-label="Now Playing Stage">
+        <div class="stage-top">
+          <div class="art-stage">
+            <div class="art-frame" id="np-art">
+              <img src="kurowave-logo.png" width="220" height="220" alt="KuroWave idle artwork" class="art-idle-mark">
+            </div>
+          </div>
+
+          <div class="track-meta">
+            <div class="stage-header">
+              <span class="section-heading">Now Playing</span>
+              <span class="play-state-label" id="np-state" data-state="idle">IDLE</span>
+            </div>
+            <h2 class="track-title" id="np-title">No track loaded</h2>
+            <p class="track-artist" id="np-artist">Pick a channel on the right and load a playlist or folder.</p>
+            <p class="track-album" id="np-album" hidden></p>
+
+            <div class="progress-wrap">
+              <div class="progress-track" role="progressbar" aria-label="Track progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="np-progress-bar">
+                <div class="progress-fill" id="np-fill"></div>
+              </div>
+              <div class="progress-times">
+                <span id="np-pos">0:00</span>
+                <span id="np-dur">0:00</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div class="transport-bar" role="group" aria-label="Playback transport">
+            <button type="button" class="btn-tactile" id="t-prev" aria-label="Previous track">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+              <span>Prev</span>
+            </button>
+            <button type="button" class="btn-crimson" id="t-play" aria-label="Play or pause">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+              <span>Play</span>
+            </button>
+            <button type="button" class="btn-tactile" id="t-next" aria-label="Next track">
+              <span>Next</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+            </button>
+            <button type="button" class="btn-tactile" id="t-stop" aria-label="Stop playback">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+              <span>Stop</span>
+            </button>
+          </div>
+
+          <div class="gain-strip">
+            <div class="gain-row-head">
+              <label for="vol" class="gain-label">Master Gain</label>
+              <output for="vol" id="vol-out" class="gain-value">100%</output>
+            </div>
+            <input type="range" id="vol" class="deck-slider" min="0" max="1" step="0.05" value="1">
+            <div class="gain-presets" role="group" aria-label="Volume presets">
+              <button type="button" class="chip-btn vol-preset" data-val="0.25">25%</button>
+              <button type="button" class="chip-btn vol-preset" data-val="0.5">50%</button>
+              <button type="button" class="chip-btn vol-preset" data-val="0.75">75%</button>
+              <button type="button" class="chip-btn vol-preset" data-val="1">100%</button>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Right Column: Tuner & Source Console -->
+      <div class="console-stack">
+
+        <section class="panel console-section" aria-label="Radio Channel Selector">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <h2 class="section-heading">Channel Tuner</h2>
+            <span style="font-size:12px;color:var(--text-muted);">One active channel at a time</span>
+          </div>
+          <div class="channel-grid" id="channel-grid" role="group" aria-label="Audio source channels"></div>
+        </section>
+
+        <!-- Active Channel Input Well -->
+        <section class="panel console-section" aria-label="Channel Stream Loader">
+          <div id="src-empty" hidden>
+            <h2 class="section-heading">No Channel Enabled</h2>
+            <p class="source-sub" style="margin-top:8px;margin-bottom:0;">Select CH 01 through CH 04 above to activate Spotify, YouTube Music, Jellyfin, or Local Files.</p>
+          </div>
+
+          <!-- Spotify -->
+          <div id="card-spotify" hidden>
+            <div class="source-well-head">
+              <h2 class="section-heading">CH 01 Spotify Stream</h2>
+              <button type="button" class="btn-tactile" id="sp-shuffle" aria-pressed="false" style="min-height:44px;padding:0 12px;">Shuffle: Off</button>
+            </div>
+            <p class="source-sub">Paste a public Spotify playlist, album, or track URL. No Spotify Premium or login needed.</p>
+            <form id="sp-form">
+              <label for="sp-url" class="field-label">Public Spotify URL</label>
+              <div class="input-row">
+                <input type="url" id="sp-url" class="text-input" placeholder="https://open.spotify.com/playlist/..." autocomplete="off">
+                <button type="submit" class="btn-crimson" style="flex-shrink:0;">Load Stream</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- YouTube Music -->
+          <div id="card-youtube_music" hidden>
+            <div class="source-well-head">
+              <h2 class="section-heading">CH 02 YouTube Music</h2>
+              <button type="button" class="btn-tactile" id="yt-shuffle" aria-pressed="false" style="min-height:44px;padding:0 12px;">Shuffle: Off</button>
+            </div>
+            <p class="source-sub">Paste any YouTube Music or YouTube playlist URL to stream directly into the game.</p>
+            <form id="yt-form">
+              <label for="yt-url" class="field-label">YouTube / YouTube Music URL</label>
+              <div class="input-row">
+                <input type="url" id="yt-url" class="text-input" placeholder="https://music.youtube.com/playlist?list=..." autocomplete="off">
+                <button type="submit" class="btn-crimson" style="flex-shrink:0;">Load Stream</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Jellyfin -->
+          <div id="card-jellyfin" hidden>
+            <div class="source-well-head">
+              <h2 class="section-heading">CH 03 Jellyfin Server</h2>
+              <button type="button" class="btn-tactile" id="jf-open-settings" style="min-height:44px;padding:0 12px;">Server Config</button>
+            </div>
+            <p class="source-sub">Enter a Jellyfin Playlist ID from your configured media server.</p>
+            <form id="jf-form">
+              <label for="jf-url" class="field-label">Jellyfin Playlist ID</label>
+              <div class="input-row">
+                <input type="text" id="jf-url" class="text-input" placeholder="Enter Jellyfin playlist ID" autocomplete="off">
+                <button type="submit" class="btn-crimson" style="flex-shrink:0;">Load Playlist</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Local Files -->
+          <div id="card-local_files" hidden>
+            <div class="source-well-head">
+              <h2 class="section-heading">CH 04 Local Music Folder</h2>
+              <button type="button" class="btn-tactile" id="lf-rescan" style="min-height:44px;padding:0 12px;">Rescan</button>
+            </div>
+            <p class="source-sub">Set your local folder path (MP3, FLAC, WAV, OGG built-in; M4A/OPUS/AAC via ffmpeg).</p>
+            <form id="lf-form">
+              <label for="lf-path" class="field-label">Music Directory Path</label>
+              <div class="input-row">
+                <input type="text" id="lf-path" class="text-input" placeholder="C:\Users\...\Music" autocomplete="off">
+                <button type="submit" class="btn-crimson" style="flex-shrink:0;">Apply Folder</button>
+              </div>
+            </form>
+            <div class="local-tracks-box">
+              <div class="local-tracks-head">
+                <span>Scanned Library</span>
+                <span id="lf-track-count">0 tracks</span>
+              </div>
+              <ul class="local-tracks-list" id="lf-tracks-list">
+                <li>Waiting for folder scan...</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- Quick EQ & Live DSP Telemetry -->
+        <section class="panel console-section" aria-label="Quick Equalizer and DSP Status">
+          <div class="quick-eq-head">
+            <h2 class="section-heading">Quick Equalizer</h2>
+            <button type="button" class="btn-tactile" id="quick-eq-toggle" aria-pressed="false" style="min-height:44px;padding:0 14px;">EQ: Off</button>
+          </div>
+          <div class="eq-preset-grid" role="group" aria-label="Quick equalizer presets">
+            <button type="button" class="chip-btn eq-preset-btn" data-preset="flat">Flat</button>
+            <button type="button" class="chip-btn eq-preset-btn" data-preset="bass">Bass Boost</button>
+            <button type="button" class="chip-btn eq-preset-btn" data-preset="vocal">Vocal</button>
+            <button type="button" class="chip-btn eq-preset-btn" data-preset="night">Night Drive</button>
+          </div>
+          <div class="dsp-strip" aria-label="DSP Audio Telemetry">
+            <div class="dsp-cell">
+              <span class="dsp-key">DSP Mode</span>
+              <span class="dsp-val" id="dsp-mode">--</span>
+            </div>
+            <div class="dsp-cell">
+              <span class="dsp-key">Ring Buffer</span>
+              <span class="dsp-val" id="dsp-ring">--</span>
+            </div>
+            <div class="dsp-cell">
+              <span class="dsp-key">Channels</span>
+              <span class="dsp-val" id="dsp-ch">--</span>
+            </div>
+            <div class="dsp-cell">
+              <span class="dsp-key">Underruns</span>
+              <span class="dsp-val" id="dsp-underruns">--</span>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ VIEW: EQUALIZER ═══════════════════════════════════════════════════ -->
+  <section id="view-eq" class="view-panel" hidden aria-label="Equalizer and Audio Behavior">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">5-Band Equalizer &amp; Audio Tuning</h2>
+        <p class="page-subtitle">Shapes live PCM audio in real time and saves directly to config.toml.</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span class="save-status" id="eq-save-status">Ready</span>
+        <button type="button" class="btn-tactile" id="eq-reset-btn">Reset 0.0 dB</button>
+      </div>
+    </div>
+
+    <div class="eq-layout">
+      <div class="panel eq-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">
+          <h3 class="section-heading">Frequency Bands (-6 dB to +6 dB)</h3>
+          <div class="switch-wrap">
+            <label for="eq-page-enable" class="sr-only">Enable Equalizer</label>
+            <input type="checkbox" id="eq-page-enable" class="switch-input">
+          </div>
+        </div>
+        <div id="eq-bands-container"></div>
+        <div class="eq-preset-grid" style="margin-top:18px;margin-bottom:0;" role="group" aria-label="Equalizer presets">
+          <button type="button" class="chip-btn eq-preset-btn" data-preset="flat">Flat</button>
+          <button type="button" class="chip-btn eq-preset-btn" data-preset="bass">Bass Boost</button>
+          <button type="button" class="chip-btn eq-preset-btn" data-preset="vocal">Vocal</button>
+          <button type="button" class="chip-btn eq-preset-btn" data-preset="night">Night Drive</button>
+        </div>
+      </div>
+
+      <div class="panel eq-card">
+        <h3 class="section-heading" style="margin-bottom:10px;">In-Game Audio Behavior</h3>
+        <div id="audio-behavior-container"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ VIEW: SETTINGS ════════════════════════════════════════════════════ -->
+  <section id="view-settings" class="view-panel" hidden aria-label="Configuration Settings">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">Cockpit Configuration</h2>
+        <p class="page-subtitle">Changes auto-save to <code>fh6-radio/config.toml</code>.</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span class="save-status" id="sp-save-status">All changes saved</span>
+        <button type="button" class="btn-tactile" id="sp-reload-btn">Reload from disk</button>
+      </div>
+    </div>
+    <div class="settings-grid" id="settings-grid"></div>
+  </section>
+
+  <!-- ══ VIEW: GUIDE & CREDITS ═════════════════════════════════════════════ -->
+  <section id="view-guide" class="view-panel" hidden aria-label="Setup Guide and License Credits">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">Setup Guide &amp; Troubleshooting</h2>
+        <p class="page-subtitle">Everything needed to run KuroWave inside Forza Horizon 6.</p>
+      </div>
+    </div>
+
+    <div class="guide-layout">
+      <div class="panel faq-list" id="faq-accordion">
+
+        <div class="faq-item">
+          <h3>
+            <button type="button" class="faq-trigger" aria-expanded="true" id="faq-btn-1">
+              <span>How do I activate KuroWave inside Forza Horizon 6?</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+          </h3>
+          <div class="faq-body" id="faq-panel-1" aria-labelledby="faq-btn-1">
+            Copy the KuroWave files next to <code>forzahorizon6.exe</code>, then launch Forza Horizon 6. Open <strong>Audio Settings</strong>, set <strong>Radio DJ = Off</strong> and <strong>Streamer Mode = On</strong>, then cycle your in-game radio station until you reach <strong>KuroWave</strong>.
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <h3>
+            <button type="button" class="faq-trigger" aria-expanded="false" id="faq-btn-2">
+              <span>How does Spotify work without Spotify Premium?</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+          </h3>
+          <div class="faq-body" id="faq-panel-2" aria-labelledby="faq-btn-2" hidden>
+            KuroWave resolves public Spotify playlist, album, or track links directly into track metadata, then streams matching audio via <code>yt-dlp</code>, <code>ffmpeg</code>, and <code>deno</code>. No Spotify login or Premium subscription is required. If tools are missing from PATH, run these in Command Prompt:
+            <pre class="code-block"><code>winget install yt-dlp.yt-dlp
+winget install Gyan.FFmpeg
+winget install DenoLand.Deno</code></pre>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <h3>
+            <button type="button" class="faq-trigger" aria-expanded="false" id="faq-btn-3">
+              <span>Music stutters, pauses, or cuts out while driving?</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+          </h3>
+          <div class="faq-body" id="faq-panel-3" aria-labelledby="faq-btn-3" hidden>
+            Keep <strong>Ring buffer</strong> at <code>8 MB</code> (or higher) in Settings, keep <strong>Pre-buffer next track</strong> enabled, and prefer Spotify or YouTube Music playlist links instead of standalone single-track URLs so the prefetcher can queue transitions smoothly.
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <h3>
+            <button type="button" class="faq-trigger" aria-expanded="false" id="faq-btn-4">
+              <span>Can I skip tracks or control volume from my phone?</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+          </h3>
+          <div class="faq-body" id="faq-panel-4" aria-labelledby="faq-btn-4" hidden>
+            Yes. Open <code>http://[your-PC-IP]:8420</code> on any device on the same Wi-Fi network (run <code>ipconfig</code> on Windows to check your local IPv4 address). You can also enable <strong>Quick Station Skip</strong> in Equalizer settings to switch away and back from KuroWave in-game within 1 second to advance tracks.
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <h3>
+            <button type="button" class="faq-trigger" aria-expanded="false" id="faq-btn-5">
+              <span>What if Streamer Mode shows an old station or wrong track list?</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+          </h3>
+          <div class="faq-body" id="faq-panel-5" aria-labelledby="faq-btn-5" hidden>
+            Ensure your Forza Horizon 6 installation has updated <code>media/Audio/RadioInfo_*.xml</code> files and remove any leftover outdated <code>RadioInfo_*.xml</code> overrides inside <code>mediapc/Audio/</code> so FH6 reads the KuroWave carrier definition cleanly.
+          </div>
+        </div>
+
+      </div>
+
+      <aside class="panel credits-card" aria-label="License and Upstream Credits">
+        <h3 class="section-heading">Open-Source Credits &amp; License</h3>
+        <p>
+          <strong>KuroWave</strong> by <strong>clovve</strong> is released under <strong>GPLv3</strong>, built upon the upstream
+          <strong>FH6 Universal Radio</strong> core engine by <strong>g0ldyy</strong> and the no-Premium Spotify integration by <strong>MyLuxy</strong>.
+        </p>
+        <ul class="credits-links">
+          <li>
+            <a href="https://github.com/g0ldyy/fh6-universal-radio" target="_blank" rel="noopener noreferrer">
+              Upstream: github.com/g0ldyy/fh6-universal-radio (g0ldyy)
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/g0ldyy/fh6-universal-radio/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">
+              License: GNU General Public License v3 (GPLv3)
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/sponsors/g0ldyy" target="_blank" rel="noopener noreferrer">
+              Support g0ldyy: github.com/sponsors/g0ldyy
+            </a>
+          </li>
+          <li>
+            <a href="https://ko-fi.com/g0ldyy" target="_blank" rel="noopener noreferrer">
+              Support g0ldyy: ko-fi.com/g0ldyy
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/MyLuxy/fh6-cloudbeats-custom-radio" target="_blank" rel="noopener noreferrer">
+              Fork lineage: MyLuxy / fh6-cloudbeats-custom-radio
+            </a>
+          </li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+</main>
+
+<footer class="cockpit-footer">
+  <div class="footer-inner">
+    <span>KuroWave Cockpit Radio for Forza Horizon 6 · by <strong>clovve</strong></span>
+    <span>
+      GPLv3 Engine by
+      <a href="https://github.com/g0ldyy/fh6-universal-radio" target="_blank" rel="noopener noreferrer" class="footer-link">g0ldyy</a>
+      &middot;
+      <a href="https://github.com/sponsors/g0ldyy" target="_blank" rel="noopener noreferrer" class="footer-link">Sponsors</a>
+      &middot;
+      <a href="https://ko-fi.com/g0ldyy" target="_blank" rel="noopener noreferrer" class="footer-link">Ko-fi</a>
+    </span>
+  </div>
+</footer>
+
+<dialog id="confirm-dialog" class="kw-dialog" aria-labelledby="confirm-title">
+  <div class="dialog-inner">
+    <h1 class="dialog-title" id="confirm-title">Confirm Action</h1>
+    <p class="dialog-desc" id="confirm-msg"></p>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn-tactile" id="confirm-cancel" autofocus>Cancel</button>
+      <button type="submit" value="confirm" class="btn-crimson" id="confirm-ok">Confirm</button>
+    </form>
+  </div>
+</dialog>
+
+<div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+<script type="module">
+const $  = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+const api = {
+  async get(path) {
+    const res = await fetch(path, { cache: "no-store" });
+    if (!res.ok) throw new Error(res.statusText || "Request failed");
+    return res.json();
+  },
+  async send(path, body, method = "POST") {
+    const res = await fetch(path, {
+      method,
+      headers: body !== undefined ? { "content-type": "application/json" } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload.error || res.statusText || "Request failed");
+    return payload;
+  },
+};
+
+const CHANNELS = [
+  {
+    id: "spotify",
+    code: "CH 01",
+    label: "Spotify",
+    icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.59 14.43a.62.62 0 0 1-.86.21c-2.35-1.44-5.3-1.76-8.79-.96a.62.62 0 1 1-.28-1.21c3.81-.87 7.08-.5 9.72 1.11.29.18.39.57.21.85zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.69-1.65-6.79-2.13-9.97-1.17a.78.78 0 1 1-.45-1.49c3.63-1.1 8.15-.56 11.24 1.33.37.23.49.71.25 1.07zm.11-2.84C14.8 8.9 9.3 8.72 6.18 9.67a.93.93 0 1 1-.54-1.79c3.58-1.08 9.66-.87 13.48 1.4a.93.93 0 1 1-.96 1.6z"/></svg>`,
+  },
+  {
+    id: "youtube_music",
+    code: "CH 02",
+    label: "YouTube Music",
+    icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 15l5.19-3L10 9v6m11.56-7.83c.13.47.22 1.1.28 1.9.07.8.1 1.49.1 2.09L22 12c0 2.19-.16 3.8-.44 4.83-.25.9-.83 1.48-1.73 1.73-.47.13-1.33.22-2.65.28-1.3.07-2.49.1-3.59.1L12 19c-4.19 0-6.8-.16-7.83-.44-.9-.25-1.48-.83-1.73-1.73-.13-.47-.22-1.1-.28-1.9-.07-.8-.1-1.49-.1-2.09L2 12c0-2.19.16-3.8.44-4.83.25-.9.83-1.48 1.73-1.73.47-.13 1.33-.22 2.65-.28 1.3-.07 2.49-.1 3.59-.1L12 5c4.19 0 6.8.16 7.83.44.9.25 1.48.83 1.73 1.73z"/></svg>`,
+  },
+  {
+    id: "jellyfin",
+    code: "CH 03",
+    label: "Jellyfin",
+    icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`,
+  },
+  {
+    id: "local_files",
+    code: "CH 04",
+    label: "Local Files",
+    icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h6l2 3h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg>`,
+  },
+];
+
+const EQ_BAND_LABELS = ["60 Hz", "250 Hz", "1 kHz", "4 kHz", "12 kHz"];
+const EQ_PRESETS = {
+  flat:  [0, 0, 0, 0, 0],
+  bass:  [4.5, 2.5, 0, -0.5, 1.0],
+  vocal: [-1.5, 1.0, 3.5, 2.5, 0.5],
+  night: [3.0, 1.5, -1.0, 1.5, 3.5],
+};
+
+const AUDIO_BEHAVIOR_FIELDS = [
+  { section: "playback", key: "race_start_playback", label: "On race start", desc: "Action when an event or race starts in FH6", type: "select", options: ["next", "restart", "ignore"] },
+  { section: "playback", key: "quick_station_skip", label: "Quick station skip", desc: "Switch radio away and back within 1 s to skip track", type: "toggle" },
+  { section: "playback", key: "volume_normalization", label: "Normalize loudness", desc: "Level out volume differences across tracks", type: "toggle" },
+  { section: "playback", key: "force_stereo_audio", label: "Force stereo output", desc: "Always mix output to 2-channel stereo PCM", type: "toggle" },
+  { section: "playback", key: "prebuffer_next_track", label: "Pre-buffer next track", desc: "Prepare next track early for smooth transitions", type: "toggle" },
+  { section: "playback", key: "show_track_notification", label: "Track change banner", desc: "Trigger in-game FH6 station banner on each song", type: "toggle" },
+];
+
+const SETTINGS_SECTIONS = [
+  {
+    id: "general", title: "General Bridge",
+    fields: [
+      { key: "port", label: "Dashboard port", desc: "HTTP port for this cockpit server", type: "number", min: 1, max: 65535 },
+      { key: "ring_buffer_mb", label: "Audio ring buffer (MB)", desc: "Increase to 8 MB or higher if audio stutters", type: "number", min: 1, max: 64 },
+      { key: "default_source", label: "Default source", desc: "Active channel restored on game launch", type: "text" },
+      { key: "fallback_source", label: "Fallback source", desc: "Used when default source cannot initialize", type: "text" },
+      { key: "ffmpeg_path", label: "FFmpeg path", desc: "Leave empty to use ffmpeg from Windows PATH", type: "text", wide: true },
+    ],
+  },
+  {
+    id: "spotify", title: "CH 01 Spotify",
+    fields: [
+      { key: "enabled", label: "Enable Spotify", desc: "Resolve public Spotify links via YouTube audio (no Premium)", type: "toggle" },
+      { key: "shuffle", label: "Shuffle playback", desc: "Randomize resolved playlist order", type: "toggle" },
+      { key: "default_playlist", label: "Default playlist URL", desc: "Public open.spotify.com URL loaded on startup", type: "text", wide: true },
+    ],
+  },
+  {
+    id: "youtube_music", title: "CH 02 YouTube Music",
+    fields: [
+      { key: "enabled", label: "Enable YouTube Music", desc: "Stream playlists and videos directly via yt-dlp", type: "toggle" },
+      { key: "shuffle", label: "Shuffle playback", desc: "Randomize playlist track order", type: "toggle" },
+      { key: "cookies_path", label: "Cookies file", desc: "Optional Netscape cookies.txt for age-restricted tracks", type: "text", wide: true },
+      { key: "yt_dlp_path", label: "yt-dlp path", desc: "Leave empty to use yt-dlp from Windows PATH", type: "text", wide: true },
+      { key: "default_playlist", label: "Default playlist URL", desc: "Playlist URL loaded automatically on startup", type: "text", wide: true },
+    ],
+  },
+  {
+    id: "jellyfin", title: "CH 03 Jellyfin",
+    fields: [
+      { key: "enabled", label: "Enable Jellyfin", desc: "Stream music from a self-hosted Jellyfin server", type: "toggle" },
+      { key: "use_favorites", label: "Stream favorited tracks", desc: "Load user favorites instead of default playlist ID", type: "toggle" },
+      { key: "shuffle", label: "Shuffle playback", desc: "Randomize track order", type: "toggle" },
+      { key: "server_url", label: "Server URL", desc: "Example: http://192.168.1.10:8096", type: "text", wide: true },
+      { key: "user_id", label: "User ID", desc: "Your Jellyfin user identifier", type: "text", wide: true },
+      { key: "api_key", label: "API Key", desc: "Generated in Jellyfin Dashboard -> API Keys", type: "text", wide: true },
+      { key: "default_playlist", label: "Default playlist ID", desc: "Playlist ID loaded on startup", type: "text", wide: true },
+    ],
+  },
+  {
+    id: "local_files", title: "CH 04 Local Files",
+    fields: [
+      { key: "enabled", label: "Enable Local Files", desc: "Play audio files from a folder on this PC", type: "toggle" },
+      { key: "recursive", label: "Scan subfolders", desc: "Include nested folders inside the music directory", type: "toggle" },
+      { key: "shuffle", label: "Shuffle playback", desc: "Randomize folder track order", type: "toggle" },
+      { key: "music_dir", label: "Music folder", desc: "Absolute path to your music folder", type: "text", wide: true },
+    ],
+  },
+  {
+    id: "playback", title: "Audio & Race Behavior",
+    fields: [
+      { section: "audio", key: "output_gain", label: "Master output gain", desc: "Scale factor from 0.0 to 1.0", type: "number", min: 0, max: 1, step: 0.05 },
+      ...AUDIO_BEHAVIOR_FIELDS,
+    ],
+  },
+];
+
+let state = null;
+let cfg = null;
+let activeView = "deck";
+let bridgeOnline = false;
+let lastLocalDir = null;
+let lastLocalCount = -1;
+let volDirty = false;
+let _qsSeq = 0;
+let _transportPending = false;
+let _optLoadUntil = 0;
+let _optPrevTitle = "";
+let _lastArtKey = null;
+let _toastTimer = null;
+const _debounceTimers = new Map();
+
+const fmtTime = (ms) => {
+  if (!ms || ms < 0) return "0:00";
+  const sec = Math.floor(ms / 1000);
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+};
+
+function toast(msg, isErr = false) {
+  const host = $("#toast-region");
+  host.innerHTML = "";
+  const el = document.createElement("div");
+  el.className = "toast-msg" + (isErr ? " is-err" : "");
+  el.textContent = msg;
+  host.appendChild(el);
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { el.remove(); }, 2500);
+}
+
+function showWarn(msg) {
+  $("#warn-banner-text").textContent = msg;
+  $("#warn-banner").hidden = false;
+}
+
+function confirmDialog({ title, message, confirmText = "Confirm", cancelText = "Cancel" }) {
+  return new Promise((resolve) => {
+    const dlg = $("#confirm-dialog");
+    $("#confirm-title").textContent = title;
+    $("#confirm-msg").textContent = message;
+    $("#confirm-ok").textContent = confirmText;
+    $("#confirm-cancel").textContent = cancelText;
+    dlg.returnValue = "";
+    const onClose = () => {
+      dlg.removeEventListener("close", onClose);
+      const accepted = dlg.returnValue === "confirm";
+      dlg.returnValue = "";
+      resolve(accepted);
+    };
+    dlg.addEventListener("close", onClose);
+    dlg.showModal();
+  });
+}
+
+function setSaveStatus(status) {
+  for (const id of ["sp-save-status", "eq-save-status"]) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.dataset.state = status;
+    if (status === "saving") el.textContent = "Saving...";
+    else if (status === "error") el.textContent = "Save failed";
+    else el.textContent = "All changes saved";
+  }
+}
+
+async function applyConfigPatch(patch, { silent = false } = {}) {
+  setSaveStatus("saving");
+  try {
+    cfg = await api.send("/api/config", patch, "PUT");
+    setSaveStatus("saved");
+    if (!silent) toast("Settings saved");
+    renderAll();
+  } catch (err) {
+    setSaveStatus("error");
+    toast(err.message, true);
+  }
+}
+
+function switchView(viewName) {
+  activeView = viewName;
+  for (const name of ["deck", "eq", "settings", "guide"]) {
+    const panel = document.getElementById(`view-${name}`);
+    if (panel) panel.hidden = name !== viewName;
+  }
+  $$(".nav-btn").forEach((btn) => {
+    const isCurrent = btn.dataset.view === viewName;
+    if (isCurrent) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
+  });
+  if (viewName === "eq") renderEqPage();
+  if (viewName === "settings") renderSettingsPage();
+}
+
+function beginOptimisticLoad() {
+  _optLoadUntil = Date.now() + 10000;
+  _optPrevTitle = state?.track?.title || "";
+  _lastArtKey = null;
+  renderNowPlaying();
+}
+
+function isOptimisticLoading() {
+  if (!_optLoadUntil) return false;
+  if (Date.now() >= _optLoadUntil) {
+    _optLoadUntil = 0;
+    return false;
+  }
+  const activeId = state?.sources?.active;
+  const srcObj = state?.sources?.available?.find((s) => s.name === activeId);
+  const title = state?.track?.title || "";
+  if (srcObj?.playback_state === "buffering" || title === "(loading)" || title === "(buffering)") {
+    _optLoadUntil = 0;
+    return false;
+  }
+  if (srcObj?.playback_state === "playing" && title && title !== _optPrevTitle) {
+    _optLoadUntil = 0;
+    return false;
+  }
+  return true;
+}
+
+function getEnabledSourceId() {
+  if (cfg) {
+    for (const ch of CHANNELS) {
+      if (cfg[ch.id]?.enabled === true) return ch.id;
+    }
+  }
+  return state?.sources?.active || "";
+}
+
+function renderHeaderTelemetry() {
+  const pill = $("#bridge-pill");
+  const text = $("#bridge-text");
+  const offlineBanner = $("#offline-banner");
+  if (!bridgeOnline || !state) {
+    pill.dataset.tone = "err";
+    text.textContent = "Bridge offline (port 8420)";
+    offlineBanner.hidden = false;
+  } else {
+    offlineBanner.hidden = true;
+    const mode = state.audio?.native_dsp_mode || "off";
+    if (mode === "pcm") {
+      pill.dataset.tone = "ok";
+      text.textContent = "Bridge live: PCM";
+    } else if (mode === "silence" || mode === "passthrough") {
+      pill.dataset.tone = "warn";
+      text.textContent = `Bridge standby: ${mode}`;
+    } else {
+      pill.dataset.tone = "muted";
+      text.textContent = "Bridge connected (off-station)";
+    }
+  }
+
+  const activeId = getEnabledSourceId();
+  const ch = CHANNELS.find((c) => c.id === activeId);
+  $("#hud-channel").textContent = ch ? `${ch.code} ${ch.label}` : "CH --";
+  const gain = cfg?.audio?.output_gain ?? state?.audio?.output_gain;
+  $("#hud-gain").textContent = gain != null ? `${Math.round(gain * 100)}%` : "--%";
+}
+
+function renderArtwork(url, loading) {
+  const key = loading && !url ? "loading" : (url || "");
+  if (key === _lastArtKey) return;
+  _lastArtKey = key;
+
+  const box = $("#np-art");
+  box.innerHTML = "";
+  if (!url) {
+    if (loading) {
+      const sp = document.createElement("span");
+      sp.className = "spinner lg";
+      sp.setAttribute("aria-label", "Loading track artwork");
+      box.appendChild(sp);
+    } else {
+      const idleImg = document.createElement("img");
+      idleImg.src = "kurowave-logo.png";
+      idleImg.width = 220;
+      idleImg.height = 220;
+      idleImg.alt = "KuroWave idle emblem";
+      idleImg.className = "art-idle-mark";
+      box.appendChild(idleImg);
+    }
+    return;
+  }
+
+  const img = document.createElement("img");
+  img.src = url;
+  img.width = 220;
+  img.height = 220;
+  img.alt = "Current track cover art";
+  img.className = "art-cover";
+  img.style.opacity = "0";
+  img.onload = () => { img.style.opacity = "1"; };
+  img.onerror = () => {
+    _lastArtKey = "";
+    renderArtwork("", false);
+  };
+  box.appendChild(img);
+}
+
+function renderNowPlaying() {
+  const activeId = state?.sources?.active || getEnabledSourceId();
+  const srcObj = state?.sources?.available?.find((s) => s.name === activeId);
+  const track = state?.track || {};
+  const opt = isOptimisticLoading();
+  const pb = srcObj?.playback_state || "stopped";
+  const placeholder = track.title === "(loading)" || track.title === "(buffering)";
+  const isLoading = opt || pb === "buffering" || placeholder;
+
+  const npState = $("#np-state");
+  if (!bridgeOnline) {
+    npState.dataset.state = "idle";
+    npState.textContent = "OFFLINE";
+  } else if (isLoading) {
+    npState.dataset.state = "buffering";
+    npState.textContent = "LOADING";
+  } else if (pb === "playing") {
+    npState.dataset.state = "playing";
+    npState.textContent = "PLAYING";
+  } else if (pb === "paused") {
+    npState.dataset.state = "paused";
+    npState.textContent = "PAUSED";
+  } else {
+    npState.dataset.state = "idle";
+    npState.textContent = "IDLE";
+  }
+
+  const displayTitle = opt ? "Loading stream..." : (placeholder ? "Resolving track..." : (track.title || "No track loaded"));
+  const displayArtist = opt
+    ? "Preparing audio pipeline..."
+    : (track.artist || (track.title ? "" : "Pick a channel on the right and load a playlist or folder."));
+  const displayAlbum = (!opt && track.album) ? track.album : "";
+
+  $("#np-title").textContent = displayTitle;
+  $("#np-title").title = displayTitle;
+  $("#np-artist").textContent = displayArtist;
+  const albumEl = $("#np-album");
+  if (displayAlbum) {
+    albumEl.hidden = false;
+    albumEl.textContent = displayAlbum;
+  } else {
+    albumEl.hidden = true;
+    albumEl.textContent = "";
+  }
+
+  renderArtwork(opt ? "" : track.artwork_url, isLoading);
+
+  const dur = Number(track.duration_ms) || 0;
+  const pos = Number(track.position_ms) || 0;
+  const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
+  $("#np-fill").style.width = `${pct}%`;
+  $("#np-progress-bar").setAttribute("aria-valuenow", String(Math.round(pct)));
+  $("#np-pos").textContent = fmtTime(pos);
+  $("#np-dur").textContent = fmtTime(dur);
+
+  const playBtn = $("#t-play");
+  if (_transportPending) {
+    playBtn.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>Working</span>`;
+  } else if (pb === "playing" || pb === "buffering") {
+    playBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg><span>Pause</span>`;
+  } else {
+    playBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Play</span>`;
+  }
+
+  const hasSource = Boolean(activeId && bridgeOnline);
+  $("#t-prev").disabled = !hasSource || _transportPending;
+  $("#t-play").disabled = !hasSource || _transportPending;
+  $("#t-next").disabled = !hasSource || _transportPending;
+  $("#t-stop").disabled = !hasSource || _transportPending;
+}
+
+function renderGain() {
+  const gain = cfg?.audio?.output_gain ?? state?.audio?.output_gain ?? 1;
+  if (!volDirty) {
+    const slider = $("#vol");
+    if (Math.abs(parseFloat(slider.value) - gain) > 0.005) slider.value = String(gain);
+    $("#vol-out").value = `${Math.round(gain * 100)}%`;
+  }
+  $$(".vol-preset").forEach((btn) => {
+    const val = parseFloat(btn.dataset.val);
+    btn.classList.toggle("is-current", Math.abs(val - gain) < 0.03);
+  });
+}
+
+function renderChannelGrid() {
+  const grid = $("#channel-grid");
+  const activeId = getEnabledSourceId();
+  const availMap = new Map((state?.sources?.available || []).map((s) => [s.name, s]));
+
+  if (grid.children.length !== CHANNELS.length) {
+    grid.innerHTML = CHANNELS.map((ch) => `
+      <button type="button" class="ch-btn" data-ch="${ch.id}" aria-pressed="false">
+        <span class="ch-icon">${ch.icon}</span>
+        <span class="ch-meta">
+          <span class="ch-code">${ch.code}</span>
+          <span class="ch-name">${ch.label}</span>
+          <span class="ch-status">off</span>
+        </span>
+      </button>
+    `).join("");
+    $$(".ch-btn", grid).forEach((btn) => {
+      btn.addEventListener("click", () => selectChannel(btn.dataset.ch));
+    });
+  }
+
+  for (const ch of CHANNELS) {
+    const btn = grid.querySelector(`.ch-btn[data-ch="${ch.id}"]`);
+    if (!btn) continue;
+    btn.setAttribute("aria-pressed", activeId === ch.id ? "true" : "false");
+    const live = availMap.get(ch.id);
+    let sub = cfg?.[ch.id]?.enabled ? "standby" : "off";
+    let tone = "";
+    if (live) {
+      if (live.auth_state === "needs_auth" || live.auth_state === "error") {
+        sub = live.auth_instructions || live.auth_state.replace("_", " ");
+        tone = live.auth_state === "error" ? "err" : "warn";
+      } else if (live.playback_state === "playing") {
+        sub = live.details?.track_count != null ? `playing (${live.details.track_count} tracks)` : "playing";
+        tone = "ok";
+      } else if (live.playback_state === "buffering") {
+        sub = "buffering...";
+        tone = "warn";
+      } else {
+        sub = live.details?.track_count != null ? `${live.playback_state} (${live.details.track_count} tracks)` : live.playback_state;
+      }
+    }
+    const statusEl = btn.querySelector(".ch-status");
+    if (statusEl) {
+      if (statusEl.textContent !== sub) statusEl.textContent = sub;
+      if (tone) statusEl.dataset.tone = tone;
+      else statusEl.removeAttribute("data-tone");
+    }
+  }
+}
+
+async function selectChannel(sourceId) {
+  const seq = ++_qsSeq;
+  const prevCfg = cfg;
+  if (cfg) {
+    (cfg.general ??= {}).default_source = sourceId;
+    for (const ch of CHANNELS) (cfg[ch.id] ??= {}).enabled = ch.id === sourceId;
+  }
+  renderChannelGrid();
+  renderSourceWell();
+
+  const patch = { general: { default_source: sourceId } };
+  for (const ch of CHANNELS) patch[ch.id] = { enabled: ch.id === sourceId };
+
+  try {
+    const updated = await api.send("/api/config", patch, "PUT");
+    if (seq !== _qsSeq) return;
+    cfg = updated;
+    await api.send("/api/source/switch", { source: sourceId });
+    if (seq !== _qsSeq) return;
+    renderAll();
+  } catch (err) {
+    if (seq === _qsSeq) {
+      if (prevCfg) cfg = prevCfg;
+      toast(err.message, true);
+      renderAll();
+    }
+  }
+}
+
+async function refreshLocalTracks(force = false) {
+  const curDir = cfg?.local_files?.music_dir || "";
+  const liveLf = state?.sources?.available?.find((s) => s.name === "local_files");
+  const curCount = liveLf?.details?.track_count ?? 0;
+  if (!force && curDir === lastLocalDir && curCount === lastLocalCount) return;
+
+  lastLocalDir = curDir;
+  lastLocalCount = curCount;
+  const listEl = $("#lf-tracks-list");
+  const countEl = $("#lf-track-count");
+  if (!bridgeOnline || !liveLf) {
+    countEl.textContent = "0 tracks";
+    listEl.innerHTML = "<li>Connect to bridge to inspect scanned local tracks.</li>";
+    return;
+  }
+  try {
+    const res = await api.get("/api/source/local_files/playlist");
+    const tracks = Array.isArray(res.tracks) ? res.tracks : [];
+    countEl.textContent = `${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}`;
+    if (tracks.length === 0) {
+      listEl.innerHTML = "<li>No audio files found. Set a valid music folder and click Apply Folder.</li>";
+      return;
+    }
+    listEl.innerHTML = "";
+    for (const fullPath of tracks.slice(0, 60)) {
+      const li = document.createElement("li");
+      li.textContent = String(fullPath).split(/[\\/]/).pop() || fullPath;
+      li.title = fullPath;
+      listEl.appendChild(li);
+    }
+    if (tracks.length > 60) {
+      const more = document.createElement("li");
+      more.textContent = `...and ${tracks.length - 60} more tracks`;
+      listEl.appendChild(more);
+    }
+  } catch {
+    listEl.innerHTML = "<li>Unable to read local playlist right now.</li>";
+  }
+}
+
+function renderSourceWell() {
+  const activeId = getEnabledSourceId();
+  $("#src-empty").hidden = Boolean(activeId);
+  for (const ch of CHANNELS) {
+    const el = document.getElementById(`card-${ch.id}`);
+    if (el) el.hidden = ch.id !== activeId;
+  }
+
+  const sp = state?.sources?.available?.find((s) => s.name === "spotify");
+  const spShuf = sp?.details?.shuffle ?? cfg?.spotify?.shuffle ?? false;
+  const spBtn = $("#sp-shuffle");
+  spBtn.setAttribute("aria-pressed", spShuf ? "true" : "false");
+  spBtn.classList.toggle("is-active", Boolean(spShuf));
+  spBtn.textContent = `Shuffle: ${spShuf ? "On" : "Off"}`;
+
+  const yt = state?.sources?.available?.find((s) => s.name === "youtube_music");
+  const ytShuf = yt?.details?.shuffle ?? cfg?.youtube_music?.shuffle ?? false;
+  const ytBtn = $("#yt-shuffle");
+  ytBtn.setAttribute("aria-pressed", ytShuf ? "true" : "false");
+  ytBtn.classList.toggle("is-active", Boolean(ytShuf));
+  ytBtn.textContent = `Shuffle: ${ytShuf ? "On" : "Off"}`;
+
+  const lfInp = $("#lf-path");
+  const curDir = cfg?.local_files?.music_dir ?? "";
+  if (document.activeElement !== lfInp && lfInp.value !== curDir) {
+    lfInp.value = curDir;
+  }
+  if (activeId === "local_files") {
+    refreshLocalTracks(false);
+  }
+}
+
+function sameBands(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b)) return false;
+  return b.every((v, idx) => Math.abs((Number(a[idx]) || 0) - v) < 0.05);
+}
+
+function renderQuickEqAndDsp() {
+  const eqEnabled = Boolean(cfg?.playback?.equalizer_enabled);
+  const bands = Array.isArray(cfg?.playback?.equalizer_bands) ? cfg.playback.equalizer_bands : [0, 0, 0, 0, 0];
+
+  const qToggle = $("#quick-eq-toggle");
+  qToggle.setAttribute("aria-pressed", eqEnabled ? "true" : "false");
+  qToggle.classList.toggle("is-active", eqEnabled);
+  qToggle.textContent = eqEnabled ? "EQ: Active" : "EQ: Off";
+
+  $$(".eq-preset-btn").forEach((btn) => {
+    const presetBands = EQ_PRESETS[btn.dataset.preset];
+    const matched = eqEnabled ? sameBands(bands, presetBands) : (btn.dataset.preset === "flat" && sameBands(bands, presetBands));
+    btn.classList.toggle("is-current", matched);
+  });
+
+  if (!bridgeOnline || !state?.audio) {
+    $("#dsp-mode").textContent = "Offline";
+    $("#dsp-ring").textContent = "--";
+    $("#dsp-ch").textContent = "--";
+    $("#dsp-underruns").textContent = "--";
+    return;
+  }
+  const a = state.audio;
+  $("#dsp-mode").textContent = (a.native_dsp_mode || "off").toUpperCase();
+  if (a.ring_capacity > 0) {
+    const pct = Math.round((a.ring_avail / a.ring_capacity) * 100);
+    const mb = (a.ring_capacity / (1024 * 1024)).toFixed(0);
+    $("#dsp-ring").textContent = `${pct}% of ${mb} MB`;
+  } else {
+    $("#dsp-ring").textContent = "--";
+  }
+  $("#dsp-ch").textContent = a.out_channels ? `${a.out_channels} ch` : "--";
+  $("#dsp-underruns").textContent = String(a.underruns ?? 0);
+}
+
+function buildFieldRow(secId, field) {
+  const targetSec = field.section || secId;
+  const val = cfg?.[targetSec]?.[field.key];
+  const uid = `cfg-${activeView}-${targetSec}-${field.key}`;
+
+  if (field.type === "toggle") {
+    return `
+      <div class="sp-row">
+        <div class="sp-info">
+          <label class="sp-label" for="${uid}">${field.label}</label>
+          <span class="sp-desc">${field.desc}</span>
+        </div>
+        <div class="switch-wrap">
+          <input type="checkbox" id="${uid}" class="switch-input" data-sec="${targetSec}" data-key="${field.key}" ${val ? "checked" : ""}>
+        </div>
+      </div>
+    `;
+  }
+  if (field.type === "select") {
+    const opts = field.options.map((opt) => `<option value="${opt}" ${val === opt ? "selected" : ""}>${opt}</option>`).join("");
+    return `
+      <div class="sp-row vertical">
+        <div class="sp-info">
+          <label class="sp-label" for="${uid}">${field.label}</label>
+          <span class="sp-desc">${field.desc}</span>
+        </div>
+        <select id="${uid}" class="select-input" data-sec="${targetSec}" data-key="${field.key}">${opts}</select>
+      </div>
+    `;
+  }
+  const isNum = field.type === "number";
+  const numAttrs = isNum ? `min="${field.min ?? ""}" max="${field.max ?? ""}" step="${field.step ?? 1}"` : "";
+  const safeVal = String(val ?? "").replace(/"/g, "&quot;");
+  if (field.wide) {
+    return `
+      <div class="sp-row vertical">
+        <div class="sp-info">
+          <label class="sp-label" for="${uid}">${field.label}</label>
+          <span class="sp-desc">${field.desc}</span>
+        </div>
+        <input type="${isNum ? "number" : "text"}" id="${uid}" class="text-input" ${numAttrs} data-sec="${targetSec}" data-key="${field.key}" value="${safeVal}">
+      </div>
+    `;
+  }
+  return `
+    <div class="sp-row">
+      <div class="sp-info">
+        <label class="sp-label" for="${uid}">${field.label}</label>
+        <span class="sp-desc">${field.desc}</span>
+      </div>
+      <div class="sp-control">
+        <input type="${isNum ? "number" : "text"}" id="${uid}" class="text-input" ${numAttrs} data-sec="${targetSec}" data-key="${field.key}" value="${safeVal}">
+      </div>
+    </div>
+  `;
+}
+
+function wireDynamicConfigInputs(rootEl) {
+  $$("[data-sec][data-key]", rootEl).forEach((el) => {
+    const sec = el.dataset.sec;
+    const key = el.dataset.key;
+    const saveField = () => {
+      let val;
+      if (el.type === "checkbox") val = el.checked;
+      else if (el.type === "number") {
+        val = parseFloat(el.value);
+        if (Number.isNaN(val)) return;
+      } else {
+        val = el.value;
+      }
+      const sourceIds = CHANNELS.map((c) => c.id);
+      if (key === "enabled" && val === true && sourceIds.includes(sec)) {
+        const patch = { general: { default_source: sec } };
+        for (const id of sourceIds) patch[id] = { enabled: id === sec };
+        applyConfigPatch(patch, { silent: true });
+        return;
+      }
+      applyConfigPatch({ [sec]: { [key]: val } }, { silent: true });
+    };
+
+    if (el.type === "checkbox" || el.tagName === "SELECT") {
+      el.addEventListener("change", saveField);
+    } else {
+      el.addEventListener("input", () => {
+        const k = `${sec}.${key}`;
+        clearTimeout(_debounceTimers.get(k));
+        setSaveStatus("saving");
+        _debounceTimers.set(k, setTimeout(saveField, 550));
+      });
+    }
+  });
+}
+
+let _eqBandsBuilt = false;
+let _eqBehBuilt = false;
+let _eqBusyIdx = -1;
+
+function renderEqPage() {
+  const eqEnable = $("#eq-page-enable");
+  eqEnable.checked = Boolean(cfg?.playback?.equalizer_enabled);
+
+  const bands = Array.isArray(cfg?.playback?.equalizer_bands) ? cfg.playback.equalizer_bands : [0, 0, 0, 0, 0];
+  const container = $("#eq-bands-container");
+  if (!_eqBandsBuilt || container.children.length !== EQ_BAND_LABELS.length) {
+    _eqBandsBuilt = true;
+    container.innerHTML = EQ_BAND_LABELS.map((freq, idx) => {
+      const val = Number(bands[idx] ?? 0);
+      return `
+        <div class="eq-band-row">
+          <label for="eq-band-${idx}" class="eq-freq">${freq}</label>
+          <input type="range" id="eq-band-${idx}" class="deck-slider eq-band-slider" data-band-idx="${idx}" min="-6" max="6" step="0.5" value="${val}">
+          <output for="eq-band-${idx}" class="eq-db">${val.toFixed(1)} dB</output>
+        </div>
+      `;
+    }).join("");
+
+    $$(".eq-band-slider", container).forEach((slider) => {
+      const out = slider.nextElementSibling;
+      const idx = Number(slider.dataset.bandIdx);
+      slider.addEventListener("pointerdown", () => { _eqBusyIdx = idx; });
+      slider.addEventListener("input", () => {
+        out.value = `${parseFloat(slider.value).toFixed(1)} dB`;
+      });
+      slider.addEventListener("change", () => {
+        _eqBusyIdx = -1;
+        const nextBands = $$(".eq-band-slider", container).map((s) => parseFloat(s.value));
+        if (cfg) (cfg.playback ??= {}).equalizer_bands = nextBands;
+        applyConfigPatch({ playback: { equalizer_bands: nextBands } }, { silent: true });
+      });
+    });
+  } else {
+    $$(".eq-band-slider", container).forEach((slider, idx) => {
+      if (idx === _eqBusyIdx || document.activeElement === slider) return;
+      const val = Number(bands[idx] ?? 0);
+      if (Math.abs(parseFloat(slider.value) - val) > 0.05) slider.value = String(val);
+      const out = slider.nextElementSibling;
+      if (out) out.value = `${val.toFixed(1)} dB`;
+    });
+  }
+
+  const beh = $("#audio-behavior-container");
+  if (!_eqBehBuilt) {
+    _eqBehBuilt = true;
+    beh.innerHTML = AUDIO_BEHAVIOR_FIELDS.map((f) => buildFieldRow("playback", f)).join("");
+    wireDynamicConfigInputs(beh);
+  } else {
+    $$("[data-sec][data-key]", beh).forEach((el) => {
+      if (document.activeElement === el) return;
+      const val = cfg?.[el.dataset.sec]?.[el.dataset.key];
+      if (el.type === "checkbox") el.checked = Boolean(val);
+      else if (val !== undefined && el.value !== String(val)) el.value = String(val);
+    });
+  }
+}
+
+function renderSettingsPage() {
+  const grid = $("#settings-grid");
+  if (!cfg) {
+    grid.innerHTML = `<div class="panel sp-card" style="grid-column:1/-1;"><p style="margin:0;color:var(--text-secondary);">Waiting for bridge configuration from /api/config...</p></div>`;
+    return;
+  }
+  grid.innerHTML = SETTINGS_SECTIONS.map((sec) => `
+    <section class="panel sp-card" aria-label="${sec.title}">
+      <div class="sp-card-head">
+        <h3 class="sp-card-title">${sec.title}</h3>
+      </div>
+      <div>${sec.fields.map((f) => buildFieldRow(sec.id, f)).join("")}</div>
+    </section>
+  `).join("");
+  wireDynamicConfigInputs(grid);
+}
+
+function renderAll() {
+  renderHeaderTelemetry();
+  renderNowPlaying();
+  renderGain();
+  renderChannelGrid();
+  renderSourceWell();
+  renderQuickEqAndDsp();
+  if (activeView === "eq") renderEqPage();
+}
+
+async function runTransport(action) {
+  const srcId = state?.sources?.active || getEnabledSourceId();
+  if (!srcId) return;
+  if (action === "play") {
+    const srcObj = state?.sources?.available?.find((s) => s.name === srcId);
+    if (srcObj?.playback_state === "playing" || srcObj?.playback_state === "buffering") {
+      action = "pause";
+    } else if (srcObj?.playback_state !== "paused") {
+      beginOptimisticLoad();
+    }
+  }
+  _transportPending = true;
+  renderNowPlaying();
+  try {
+    await api.send(`/api/source/${srcId}/${action}`);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    _transportPending = false;
+    renderNowPlaying();
+  }
+}
+
+async function applyEqPreset(presetName) {
+  const bands = EQ_PRESETS[presetName];
+  if (!bands) return;
+  const enable = presetName !== "flat";
+  const nextBands = [...bands];
+  if (cfg) {
+    (cfg.playback ??= {}).equalizer_enabled = enable;
+    cfg.playback.equalizer_bands = nextBands;
+  }
+  renderAll();
+  await applyConfigPatch({
+    playback: {
+      equalizer_enabled: enable,
+      equalizer_bands: nextBands,
+    },
+  }, { silent: false });
+}
+
+function wireEvents() {
+  // Primary nav
+  $$(".nav-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      switchView(btn.dataset.view);
+      if ((btn.dataset.view === "settings" || btn.dataset.view === "eq") && !cfg) {
+        try { cfg = await api.get("/api/config"); } catch {}
+        renderAll();
+        if (activeView === "settings") renderSettingsPage();
+      }
+    });
+  });
+
+  $("#retry-state-btn").addEventListener("click", async () => {
+    try {
+      state = await api.get("/api/state");
+      bridgeOnline = true;
+      if (!cfg) cfg = await api.get("/api/config").catch(() => null);
+      renderAll();
+      toast("Connected to KuroWave bridge");
+    } catch {
+      toast("Bridge still unreachable", true);
+    }
+  });
+
+  $("#warn-dismiss-btn").addEventListener("click", () => {
+    $("#warn-banner").hidden = true;
+  });
+
+  // Transport buttons
+  $("#t-prev").addEventListener("click", () => runTransport("previous"));
+  $("#t-play").addEventListener("click", () => runTransport("play"));
+  $("#t-next").addEventListener("click", () => runTransport("next"));
+  $("#t-stop").addEventListener("click", () => runTransport("stop"));
+
+  // Master gain
+  const vol = $("#vol");
+  vol.addEventListener("input", () => {
+    volDirty = true;
+    $("#vol-out").value = `${Math.round(parseFloat(vol.value) * 100)}%`;
+  });
+  vol.addEventListener("change", async () => {
+    const val = parseFloat(vol.value);
+    if (cfg) (cfg.audio ??= {}).output_gain = val;
+    try {
+      await api.send("/api/options", { output_gain: val });
+      renderGain();
+      renderHeaderTelemetry();
+    } catch (err) {
+      toast(err.message, true);
+    }
+    setTimeout(() => { volDirty = false; }, 400);
+  });
+
+  $$(".vol-preset").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const val = parseFloat(btn.dataset.val);
+      vol.value = String(val);
+      $("#vol-out").value = `${Math.round(val * 100)}%`;
+      if (cfg) (cfg.audio ??= {}).output_gain = val;
+      try {
+        await api.send("/api/options", { output_gain: val });
+        renderGain();
+        renderHeaderTelemetry();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  });
+
+  // Spotify form + shuffle
+  $("#sp-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = $("#sp-url").value.trim();
+    if (!url) return;
+    if (/\/track\//.test(url) || /spotify:track:/.test(url)) {
+      showWarn("Single track URLs can cause awkward gaps. Playlists or albums work best.");
+    }
+    beginOptimisticLoad();
+    try {
+      await api.send("/api/source/spotify/cast", { url });
+      $("#sp-url").value = "";
+      toast("Resolving Spotify stream...");
+    } catch (err) {
+      _optLoadUntil = 0;
+      renderNowPlaying();
+      toast(err.message, true);
+    }
+  });
+
+  $("#sp-shuffle").addEventListener("click", async () => {
+    const sp = state?.sources?.available?.find((s) => s.name === "spotify");
+    const nextShuffle = !(sp?.details?.shuffle ?? cfg?.spotify?.shuffle ?? false);
+    if (nextShuffle) {
+      const ok = await confirmDialog({
+        title: "Enable Spotify shuffle?",
+        message: "Shuffling randomizes the playlist order and clears the current playback queue order.",
+        confirmText: "Enable Shuffle",
+      });
+      if (!ok) return;
+    }
+    try {
+      await api.send("/api/source/spotify/shuffle", { shuffle: nextShuffle });
+      if (cfg?.spotify) cfg.spotify.shuffle = nextShuffle;
+      renderSourceWell();
+      toast(nextShuffle ? "Spotify shuffle on" : "Spotify shuffle off");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // YouTube Music form + shuffle
+  $("#yt-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = $("#yt-url").value.trim();
+    if (!url) return;
+    const isPlaylist = /[?&]list=/.test(url) || /\/playlist\b/.test(url);
+    if (!isPlaylist) {
+      showWarn("Single video links work better as playlists for continuous driving radio.");
+    }
+    beginOptimisticLoad();
+    try {
+      await api.send("/api/source/youtube_music/cast", { url });
+      $("#yt-url").value = "";
+      toast("Loading YouTube Music stream...");
+    } catch (err) {
+      _optLoadUntil = 0;
+      renderNowPlaying();
+      toast(err.message, true);
+    }
+  });
+
+  $("#yt-shuffle").addEventListener("click", async () => {
+    const yt = state?.sources?.available?.find((s) => s.name === "youtube_music");
+    const nextShuffle = !(yt?.details?.shuffle ?? cfg?.youtube_music?.shuffle ?? false);
+    if (nextShuffle) {
+      const ok = await confirmDialog({
+        title: "Enable YouTube Music shuffle?",
+        message: "Shuffling randomizes the playlist order and replaces the current upcoming queue.",
+        confirmText: "Enable Shuffle",
+      });
+      if (!ok) return;
+    }
+    try {
+      await api.send("/api/source/youtube_music/shuffle", { shuffle: nextShuffle });
+      if (cfg?.youtube_music) cfg.youtube_music.shuffle = nextShuffle;
+      renderSourceWell();
+      toast(nextShuffle ? "YouTube shuffle on" : "YouTube shuffle off");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Jellyfin form + jump to settings
+  $("#jf-open-settings").addEventListener("click", async () => {
+    switchView("settings");
+    if (!cfg) {
+      try { cfg = await api.get("/api/config"); } catch {}
+    }
+    renderSettingsPage();
+  });
+
+  $("#jf-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const playlist_id = $("#jf-url").value.trim();
+    if (!playlist_id) return;
+    beginOptimisticLoad();
+    try {
+      await api.send("/api/source/jellyfin/cast", { playlist_id });
+      $("#jf-url").value = "";
+      toast("Loading Jellyfin playlist...");
+    } catch (err) {
+      _optLoadUntil = 0;
+      renderNowPlaying();
+      toast(err.message, true);
+    }
+  });
+
+  // Local Files form + rescan
+  $("#lf-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const music_dir = $("#lf-path").value.trim();
+    if (!music_dir) return;
+    try {
+      await applyConfigPatch({ local_files: { music_dir } }, { silent: true });
+      await api.send("/api/source/local_files/rescan", {
+        music_dir,
+        recursive: cfg?.local_files?.recursive ?? true,
+      });
+      await refreshLocalTracks(true);
+      toast("Music folder updated");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $("#lf-rescan").addEventListener("click", async () => {
+    try {
+      const res = await api.send("/api/source/local_files/rescan", {});
+      await refreshLocalTracks(true);
+      toast(`Scanned ${res.track_count ?? 0} tracks`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Quick EQ toggle & presets
+  $("#quick-eq-toggle").addEventListener("click", () => {
+    const next = !Boolean(cfg?.playback?.equalizer_enabled);
+    if (cfg) (cfg.playback ??= {}).equalizer_enabled = next;
+    renderAll();
+    applyConfigPatch({ playback: { equalizer_enabled: next } }, { silent: true });
+    toast(next ? "Equalizer enabled" : "Equalizer off");
+  });
+
+  $$(".eq-preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => applyEqPreset(btn.dataset.preset));
+  });
+
+  // Equalizer page toggle & reset
+  $("#eq-page-enable").addEventListener("change", (e) => {
+    const next = Boolean(e.target.checked);
+    if (cfg) (cfg.playback ??= {}).equalizer_enabled = next;
+    renderAll();
+    applyConfigPatch({ playback: { equalizer_enabled: next } }, { silent: true });
+  });
+  $("#eq-reset-btn").addEventListener("click", () => {
+    applyEqPreset("flat");
+  });
+
+  // Settings reload
+  $("#sp-reload-btn").addEventListener("click", async () => {
+    try {
+      cfg = await api.send("/api/config/reload");
+      setSaveStatus("saved");
+      renderAll();
+      renderSettingsPage();
+      toast("Reloaded config.toml");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // FAQ accordion
+  $$(".faq-trigger").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const isOpen = btn.getAttribute("aria-expanded") === "true";
+      const panelId = btn.id.replace("faq-btn-", "faq-panel-");
+      const panel = document.getElementById(panelId);
+      btn.setAttribute("aria-expanded", isOpen ? "false" : "true");
+      if (panel) panel.hidden = isOpen;
+    });
+  });
+}
+
+function connectEvents() {
+  let es;
+  try {
+    es = new EventSource("/api/events");
+    es.onmessage = (evt) => {
+      state = JSON.parse(evt.data);
+      bridgeOnline = true;
+      renderAll();
+    };
+    es.onerror = () => {
+      es.close();
+      setTimeout(pollState, 1000);
+    };
+  } catch {
+    pollState();
+  }
+}
+
+async function pollState() {
+  try {
+    state = await api.get("/api/state");
+    bridgeOnline = true;
+  } catch {
+    bridgeOnline = false;
+  }
+  renderAll();
+  setTimeout(pollState, 1000);
+}
+
+async function init() {
+  wireEvents();
+  try {
+    cfg = await api.get("/api/config");
+  } catch {
+    cfg = null;
+  }
+  renderAll();
+  connectEvents();
+}
+
+init();
+</script>
+</body>
+</html>
