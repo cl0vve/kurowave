@@ -1,4 +1,4 @@
-<p align="center"><a href="https://github.com/cl0vve/kurowave"><img src="ui/dist/kurowave-logo.png" alt="KuroWave" width="220" /></a></p>
+<p align="center"><a href="https://github.com/cl0vve/kurowave"><img src="ui/dist/kurowave-logo.png" alt="KuroWave" width="300" /></a></p>
 <p align="center"><strong>KuroWave Cockpit Radio for Forza Horizon 6</strong><br><em>by clovve</em></p>
 
 <p align="center">
