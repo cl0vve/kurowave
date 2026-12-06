@@ -35,7 +35,10 @@ class KuroWaveBundleTests(unittest.TestCase):
             r"FMODBanks\R9_Tracks_CU1.bank",
             r"FMODBanks\R9_Tracks_CU1.assets.bank",
         ]:
-            self.assertTrue(os.path.isfile(os.path.join(audio_dir, rel)), f"Missing {rel} in {audio_dir}")
+            self.assertFalse(
+                os.path.exists(os.path.join(audio_dir, rel)),
+                f"Obsolete fake bank override present (conflicts with stock R9): {rel}",
+            )
 
     def test_no_obsolete_cloudbeats_files_in_dist(self):
         for rel in [
@@ -81,13 +84,22 @@ class KuroWaveBundleTests(unittest.TestCase):
             self.assertEqual(len(stations), 10)
             sm = [s for s in stations if s.attrib.get("Name") == "Streamer Mode"][0]
             samples = sm.find("./SampleList[@Type='Track']").findall("Sample")
-            self.assertEqual(len(samples), 1)
-            self.assertEqual(samples[0].attrib["DisplayName"], "KuroWave")
-            self.assertEqual(samples[0].attrib["Artist"], "KuroWave")
+            self.assertGreaterEqual(len(samples), 50, f"Too few Streamer Mode tracks in {p} (triggers 0x28af1fe recursion)")
+            sample_names = set()
+            for s in samples:
+                sname = s.attrib["SoundName"]
+                self.assertNotIn("R9_", sname, f"R9 track left in {p}: {sname}")
+                self.assertEqual(s.attrib["DisplayName"], "KuroWave")
+                self.assertEqual(s.attrib["Artist"], "KuroWave")
+                sample_names.add(sname)
+            for empty_type in ("TrackLFE", "DJ", "Stinger", "StingerLFE"):
+                sl = sm.find(f"./SampleList[@Type='{empty_type}']")
+                self.assertEqual(len(sl.findall("Sample")), 0, f"Non-empty {empty_type} in {p}")
             for pl in ("FreeRoam", "Event"):
                 entries = sm.find(f"./PlayList[@Type='{pl}']").findall("Entry")
-                self.assertEqual(len(entries), 1)
-                self.assertEqual(entries[0].attrib["Name"], "HZ6_R9_PeterBroderick_EyesClosedandTraveling")
+                self.assertGreaterEqual(len(entries), 50, f"Too few {pl} entries in {p}")
+                for e in entries:
+                    self.assertIn(e.attrib["Name"], sample_names, f"Dangling {pl} entry in {p}")
 
     def test_ingame_anthem_zip_patched_with_kurowave(self):
         for rel in (

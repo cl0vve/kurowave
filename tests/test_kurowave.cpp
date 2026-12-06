@@ -7,6 +7,7 @@
 #include "fh6/config.hpp"
 #include "fh6/config_store.hpp"
 #include "fh6/fmod/dsp_bridge.hpp"
+#include "fh6/fmod/dsp_control_loop.hpp"
 #include "fh6/fmod/metadata_injector.hpp"
 #include "fh6/fmod/pe_image.hpp"
 #include "fh6/fmod/sig_scanner.hpp"
@@ -583,6 +584,36 @@ void test_pe_image_and_sig_scanner() {
               nullptr);
 }
 
+void test_radio_instance_selector_prefers_live_fallback() {
+    using fh6::fmod_bridge::DiscoveryResult;
+    using fh6::fmod_bridge::RadioInstance;
+    using fh6::fmod_bridge::select_radio_instance;
+
+    auto* p0 = reinterpret_cast<std::byte*>(0x1000);
+    auto* p1 = reinterpret_cast<std::byte*>(0x2000);
+    auto* p2 = reinterpret_cast<std::byte*>(0x3000);
+
+    // Instance #0 is old dead kTargetSoundName, Instance #1 is LIVE non-R9 stock track
+    DiscoveryResult disc;
+    disc.instances.push_back(RadioInstance{nullptr, p0, nullptr, "HZ6_R9_PeterBroderick_EyesClosedandTraveling"});
+    disc.instances.push_back(RadioInstance{nullptr, p1, nullptr, "HZ6_R1_Tycho_Totem"});
+
+    const RadioInstance* chosen = select_radio_instance(disc, [&](std::byte* rs) { return rs == p1; });
+    ASSERT_TRUE(chosen != nullptr);
+    ASSERT_EQ(chosen->radio_stream, p1);
+
+    // When both a live non-R9 and a live kTargetSoundName exist, prefer live kTargetSoundName
+    disc.instances.push_back(RadioInstance{nullptr, p2, nullptr, "HZ6_R9_PeterBroderick_EyesClosedandTraveling"});
+    chosen = select_radio_instance(disc, [&](std::byte* rs) { return rs == p1 || rs == p2; });
+    ASSERT_TRUE(chosen != nullptr);
+    ASSERT_EQ(chosen->radio_stream, p2);
+
+    // When none are live, fall back cleanly (never null)
+    chosen = select_radio_instance(disc, [&](std::byte*) { return false; });
+    ASSERT_TRUE(chosen != nullptr);
+    ASSERT_EQ(chosen->radio_stream, p0);
+}
+
 } // namespace
 
 int main() {
@@ -597,6 +628,7 @@ int main() {
     run_test("HttpServer live UI serving, API clamping, and SSE", test_http_server_and_ui_contract);
     run_test("LocalFileSource real WAV decoding, EQ, and RingBuffer pump", test_local_file_source_wav_decode);
     run_test("PEImage parser and SigScanner safe negative lookups", test_pe_image_and_sig_scanner);
+    run_test("RadioInstance selector prefers live fallback track", test_radio_instance_selector_prefers_live_fallback);
 
     WSACleanup();
     std::cout << "\nSummary: " << g_passed << " passed, " << g_failed << " failed.\n";

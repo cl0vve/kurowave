@@ -5,63 +5,56 @@ import sys
 import xml.etree.ElementTree as ET
 
 VANILLA_DIR = r"F:\Games\FORZA HORIZON 6\media\Audio"
-OUT_DIR = r"E:\forza mods\dist-rebuilt\media\Audio"
+OUT_DIR = r"E:\forza mods\dist-rebuilt\mediapc\Audio"
 
-CARRIER_SAMPLE_LIST = """      <SampleList Type="Track" Event="/Master/Radio/Track">
-        <Sample SoundName="HZ6_R9_PeterBroderick_EyesClosedandTraveling" SampleLength="13230000" SampleRate="44100" DisplayName="KuroWave" Artist="KuroWave" IsXCloudModeSafe="true">
-          <Marker Name="VeryStart" Position="-1" />
-          <Marker Name="TrackStart" Position="0" />
-          <Marker Name="DJDrop" Position="1000000" />
-          <Marker Name="TrackDrop" Position="1000000" />
-          <Marker Name="TrackLoopStart" Position="0" />
-          <Marker Name="TrackLoopEnd" Position="13230000" />
-          <Marker Name="DJSegment" Position="6000000" />
-          <Marker Name="PostDrop" Position="7000000" />
-          <Marker Name="PostRaceLoopStart" Position="0" />
-          <Marker Name="PostRaceLoopEnd" Position="13230000" />
-          <Marker Name="StingerStart" Position="13230000" />
-          <Marker Name="DJStart" Position="13230000" />
-          <Marker Name="End" Position="13230000" />
-          <Marker Name="Loop1Start" Position="-1" />
-          <Marker Name="Loop1End" Position="-1" />
-          <Marker Name="Loop2Start" Position="-1" />
-          <Marker Name="Loop2End" Position="-1" />
-          <Marker Name="Loop3Start" Position="-1" />
-          <Marker Name="Loop3End" Position="-1" />
-          <Marker Name="Loop4Start" Position="-1" />
-          <Marker Name="Loop4End" Position="-1" />
-          <Marker Name="Loop5Start" Position="-1" />
-          <Marker Name="Loop5End" Position="-1" />
-          <Marker Name="Section1" Position="-1" />
-          <Marker Name="Section2" Position="-1" />
-          <Marker Name="Section3" Position="-1" />
-          <Marker Name="Section4" Position="-1" />
-          <Marker Name="Section5" Position="-1" />
-          <Marker Name="BinkTransition" Position="-1" />
-          <Loop Name="TrackMain" StartMarker="TrackLoopStart" EndMarker="TrackLoopEnd" />
-          <Loop Name="TrackPostRace" StartMarker="PostRaceLoopStart" EndMarker="PostRaceLoopEnd" />
-          <Loop Name="Loop1" StartMarker="Loop1Start" EndMarker="Loop1End" />
-          <Loop Name="Loop2" StartMarker="Loop2Start" EndMarker="Loop2End" />
-          <Loop Name="Loop3" StartMarker="Loop3Start" EndMarker="Loop3End" />
-          <Loop Name="Loop4" StartMarker="Loop4Start" EndMarker="Loop4End" />
-          <Loop Name="Loop5" StartMarker="Loop5Start" EndMarker="Loop5End" />
-          <BPM Value="120.0" Start="0" />
-        </Sample>
-      </SampleList>"""
+SAMPLE_RE = re.compile(r'([ \t]*)<Sample\b[^>]*?(?:\s*/>|>.*?</Sample>)', re.S)
+ENTRY_RE = re.compile(r'<Entry\b[^>]*Name="([^"]+)"[^>]*/?>')
 
-CARRIER_ENTRY = '        <Entry Name="HZ6_R9_PeterBroderick_EyesClosedandTraveling" />'
+
+def _rebrand_sample(sample_xml: str) -> str:
+    # Only rewrite DisplayName and Artist on the <Sample ...> opening tag; preserve markers/loops/BPM
+    end_tag = sample_xml.find(">")
+    head, tail = sample_xml[: end_tag + 1], sample_xml[end_tag + 1 :]
+    head = re.sub(r'DisplayName="[^"]*"', 'DisplayName="KuroWave"', head, count=1)
+    head = re.sub(r'Artist="[^"]*"', 'Artist="KuroWave"', head, count=1)
+    return head + tail
 
 
 def patch_streamer_block(block: str) -> str:
-    block, n_track = re.subn(
-        r'[ \t]*<SampleList Type="Track"[^>]*>.*?</SampleList>',
-        CARRIER_SAMPLE_LIST,
+    # Drop R9 bank refs inside Streamer Mode <Banks> so leftover fake R9 banks cannot affect playback
+    block = re.sub(r'[ \t]*<Bank\s+Name="R9_[^"]+"\s*/>\n?', "", block)
+
+    m_track = re.search(
+        r'([ \t]*)<SampleList Type="Track"([^>]*)>(.*?)</SampleList>',
         block,
-        count=1,
         flags=re.S,
     )
-    if n_track != 1:
-        raise ValueError("Expected exactly 1 <SampleList Type='Track'> in Streamer Mode")
+    if not m_track:
+        raise ValueError("Expected <SampleList Type='Track'> in Streamer Mode")
+
+    indent, attrs, body = m_track.group(1), m_track.group(2), m_track.group(3)
+    kept_samples: list[str] = []
+    kept_names: set[str] = set()
+    for sm in SAMPLE_RE.finditer(body):
+        full = sm.group(0)
+        sn_m = re.search(r'SoundName="([^"]+)"', full)
+        if not sn_m:
+            continue
+        sname = sn_m.group(1)
+        if "R9_" in sname:
+            continue
+        kept_names.add(sname)
+        kept_samples.append(_rebrand_sample(full))
+
+    if len(kept_samples) < 50:
+        raise ValueError(f"Expected >= 50 non-R9 tracks in Streamer Mode, got {len(kept_samples)}")
+
+    new_track_list = (
+        f'{indent}<SampleList Type="Track"{attrs}>\n'
+        + "\n".join(kept_samples)
+        + f"\n{indent}</SampleList>"
+    )
+    block = block[: m_track.start()] + new_track_list + block[m_track.end() :]
 
     for empty_type in ("TrackLFE", "DJ", "Stinger", "StingerLFE"):
         pat = rf'[ \t]*<SampleList Type="{empty_type}" Event="([^"]+)"(?:\s*/>|>.*?</SampleList>)'
@@ -71,11 +64,27 @@ def patch_streamer_block(block: str) -> str:
             raise ValueError(f"Expected exactly 1 <SampleList Type='{empty_type}'> in Streamer Mode")
 
     for pl_type in ("FreeRoam", "Event"):
-        pat = rf'[ \t]*<PlayList Type="{pl_type}">.*?</PlayList>'
-        repl = f'      <PlayList Type="{pl_type}">\n{CARRIER_ENTRY}\n      </PlayList>'
-        block, n_pl = re.subn(pat, repl, block, count=1, flags=re.S)
-        if n_pl != 1:
-            raise ValueError(f"Expected exactly 1 <PlayList Type='{pl_type}'> in Streamer Mode")
+        m_pl = re.search(
+            rf'([ \t]*)<PlayList Type="{pl_type}">(.*?)</PlayList>',
+            block,
+            flags=re.S,
+        )
+        if not m_pl:
+            raise ValueError(f"Expected <PlayList Type='{pl_type}'> in Streamer Mode")
+        pl_indent, pl_body = m_pl.group(1), m_pl.group(2)
+        kept_entries = [
+            f'{pl_indent}  <Entry Name="{em.group(1)}" />'
+            for em in ENTRY_RE.finditer(pl_body)
+            if em.group(1) in kept_names
+        ]
+        if len(kept_entries) < 50:
+            raise ValueError(f"Expected >= 50 {pl_type} entries, got {len(kept_entries)}")
+        new_pl = (
+            f'{pl_indent}<PlayList Type="{pl_type}">\n'
+            + "\n".join(kept_entries)
+            + f"\n{pl_indent}</PlayList>"
+        )
+        block = block[: m_pl.start()] + new_pl + block[m_pl.end() :]
 
     return block
 
@@ -101,18 +110,23 @@ def main() -> int:
         patched_block = patch_streamer_block(m.group(0))
         out_txt = txt[: m.start()] + patched_block + txt[m.end() :]
 
-        # Validate well-formed XML and verify structure
+        # Validate well-formed XML and verify anti-recursion multi-track invariants
         root = ET.fromstring(out_txt)
         stations = root.findall(".//RadioStation")
         assert len(stations) == 10, f"{fname}: expected 10 stations, got {len(stations)}"
         sm = [s for s in stations if s.attrib.get("Name") == "Streamer Mode"][0]
         track_samples = sm.find("./SampleList[@Type='Track']").findall("Sample")
-        assert len(track_samples) == 1
-        assert track_samples[0].attrib["SoundName"] == "HZ6_R9_PeterBroderick_EyesClosedandTraveling"
-        assert track_samples[0].attrib["DisplayName"] == "KuroWave"
+        assert len(track_samples) >= 50
+        sample_names = set()
+        for s in track_samples:
+            assert "R9_" not in s.attrib["SoundName"]
+            assert s.attrib["DisplayName"] == "KuroWave"
+            assert s.attrib["Artist"] == "KuroWave"
+            sample_names.add(s.attrib["SoundName"])
         for pl_type in ("FreeRoam", "Event"):
             entries = sm.find(f"./PlayList[@Type='{pl_type}']").findall("Entry")
-            assert len(entries) == 1 and entries[0].attrib["Name"] == "HZ6_R9_PeterBroderick_EyesClosedandTraveling"
+            assert len(entries) >= 50
+            assert all(e.attrib["Name"] in sample_names for e in entries)
 
         out_bytes = out_txt.replace("\n", "\r\n").encode("utf-8")
         if has_bom:
@@ -120,7 +134,10 @@ def main() -> int:
         dst_path = os.path.join(OUT_DIR, fname)
         with open(dst_path, "wb") as f:
             f.write(out_bytes)
-        print(f"OK {fname}: {len(raw):,} -> {len(out_bytes):,} bytes (10 stations, 1 carrier sample, clean playlists)")
+        print(
+            f"OK {fname}: {len(raw):,} -> {len(out_bytes):,} bytes "
+            f"({len(track_samples)} non-R9 tracks, clean FreeRoam/Event)"
+        )
 
     return 0
 

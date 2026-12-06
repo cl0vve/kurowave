@@ -10,6 +10,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <stop_token>
@@ -21,6 +22,13 @@ class IAudioSource;
 } // namespace fh6
 
 namespace fh6::fmod_bridge {
+
+// Pick the active RadioStreamFmod carrying live audio across Streamer Mode's
+// multi-track stock playlist: prefer live target carrier, then any live track,
+// then dead target, then first candidate.
+const RadioInstance* select_radio_instance(
+    const DiscoveryResult& disc,
+    const std::function<bool(std::byte*)>& is_alive) noexcept;
 
 class ControlLoop {
 public:

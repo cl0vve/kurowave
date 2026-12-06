@@ -95,22 +95,35 @@ void ControlLoop::run(const std::stop_token& tok) {
 
         if (++meta_tick >= kMetaEveryNTicks) {
             meta_tick = 0;
-            if (radio_audible_) {
-                // Re-poll cached discovery so SampleProperties body stays fresh
-                // across scene/station reallocations.
-                auto disc = discover_radio_instances(img_);
-                if (const RadioInstance* current = select_instance(disc)) {
-                    meta_.set_target(current->sample_props_body);
+            auto disc = discover_radio_instances(img_);
+            if (const RadioInstance* current = select_instance(disc)) {
+                if (current->radio_stream != bridge_.radio_stream() &&
+                    bridge_.channel_handle_alive(current->radio_stream)) {
+                    void* sys = resolve_fmod_system(img_, current->radio_stream);
+                    if (!sys) sys = bridge_.fmod_system();
+                    if (sys) {
+                        bridge_.set_target(*current, sys);
+                        meta_.set_target(current->sample_props_body);
+                        bridge_.retarget_if_needed();
+                        stale_ticks_ = 0;
+                        log::info("[ctrl] switched carrier -> RadioStreamFmod @0x{:X} SoundName=\"{}\"",
+                                  reinterpret_cast<uintptr_t>(current->radio_stream),
+                                  current->sound_name);
+                    }
                 }
+                if (radio_audible_) {
+                    meta_.set_target(current->sample_props_body);
+                    push_metadata();
+                }
+            } else if (radio_audible_) {
                 push_metadata();
             }
         }
 
         // Staleness watchdog: while a source is actively producing audio,
         // FMOD's mixer should be invoking our read_callback every tick. If
-        // call_count() freezes for ~1s AND the FMOD channel handle is actually
-        // dead (not merely paused in a menu/cutscene), cycle the station off
-        // and back on so the game allocates a fresh channel.
+        // call_count() freezes for ~1s, first check whether FH6 rotated onto
+        // another live carrier slot; only cycle off/on if no live channel remains.
         auto* active          = bridge_.manager().active();
         const bool busy       = active && (active->playback_state() == PlaybackState::playing ||
                                            active->playback_state() == PlaybackState::buffering);
@@ -120,16 +133,19 @@ void ControlLoop::run(const std::stop_token& tok) {
                 stale_ticks_ = 0;
                 auto disc = discover_radio_instances(img_);
                 const RadioInstance* current = select_instance(disc);
-                const bool channel_dead =
-                    !current || !bridge_.channel_handle_alive(current->radio_stream);
-                if (channel_dead) {
+                const bool channel_live =
+                    current && bridge_.channel_handle_alive(current->radio_stream);
+                if (channel_live) {
+                    if (current->radio_stream != bridge_.radio_stream()) {
+                        acquire_target();
+                        bridge_.retarget_if_needed();
+                    }
+                } else {
                     const auto now = std::chrono::steady_clock::now();
                     if (now - last_retune_ >= kRetuneCooldown &&
                         game_state_.read().on_target_station &&
                         game_state_.retune_streamer_station()) {
                         last_retune_ = now;
-                        // The toggle may hand us a freshly-allocated RadioStreamFmod;
-                        // re-point at the live one so retarget_if_needed installs there.
                         acquire_target();
                     }
                 }
@@ -187,8 +203,8 @@ bool ControlLoop::acquire_target() noexcept {
     const RadioInstance* chosen = select_instance(disc);
     if (!chosen) return false;
     if (chosen->sound_name != kTargetSoundName)
-        log::warn(R"([ctrl] no instance matches target "{}"; falling back to "{}")",
-                  kTargetSoundName, chosen->sound_name);
+        log::info(R"([ctrl] using active carrier "{}" instead of "{}")",
+                  chosen->sound_name, kTargetSoundName);
 
     void* fmod_system = resolve_fmod_system(img_, chosen->radio_stream);
     if (!fmod_system) {
@@ -203,19 +219,29 @@ bool ControlLoop::acquire_target() noexcept {
     return true;
 }
 
-const RadioInstance* ControlLoop::select_instance(const DiscoveryResult& disc) const noexcept {
-    const RadioInstance* target   = nullptr;  // first placeholder-named match, any handle state
-    const RadioInstance* fallback = nullptr;  // first instance of any name
-    for (auto& i : disc.instances) {
+const RadioInstance* select_radio_instance(
+    const DiscoveryResult& disc,
+    const std::function<bool(std::byte*)>& is_alive) noexcept {
+    const RadioInstance* live_fallback = nullptr;
+    const RadioInstance* target        = nullptr;
+    const RadioInstance* fallback      = nullptr;
+    for (const auto& i : disc.instances) {
         const bool is_target = i.sound_name == kTargetSoundName;
-        // FH6 can spin up several streams sharing the placeholder name (e.g.
-        // an idle secondary mix); prefer the one whose channel is actually
-        // live so we attach to the stream that's carrying audio.
-        if (is_target && bridge_.channel_handle_alive(i.radio_stream)) return &i;
+        const bool alive     = is_alive && is_alive(i.radio_stream);
+        // Prefer any live audio carrier so track transitions across FH6's
+        // stock multi-track Streamer Mode playlist re-attach immediately.
+        if (is_target && alive) return &i;
+        if (alive && !live_fallback) live_fallback = &i;
         if (is_target && !target) target = &i;
         if (!fallback) fallback = &i;
     }
+    if (live_fallback) return live_fallback;
     return target ? target : fallback;
+}
+
+const RadioInstance* ControlLoop::select_instance(const DiscoveryResult& disc) const noexcept {
+    return select_radio_instance(
+        disc, [this](std::byte* rs) { return bridge_.channel_handle_alive(rs); });
 }
 
 void ControlLoop::run_playback_state_machines(time_point now) noexcept {
