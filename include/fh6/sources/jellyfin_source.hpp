@@ -2,7 +2,6 @@
 
 #include "fh6/audio_source.hpp"
 #include "fh6/config.hpp"
-#include "fh6/playback_dsp.hpp"
 #include "fh6/ring_buffer.hpp"
 
 #include <atomic>
@@ -88,7 +87,6 @@ private:
     std::unique_ptr<Pipe> prefetch_;
     std::atomic<PlaybackState> state_{PlaybackState::stopped};
 
-    EqualizerStage eq_;
     std::atomic<bool> volume_norm_{false};
     std::atomic<bool> prebuffer_next_{true};
 };

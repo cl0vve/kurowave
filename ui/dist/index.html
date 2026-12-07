@@ -1853,7 +1853,7 @@
     <div class="eq-layout">
       <div class="panel eq-card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">
-          <h3 class="section-heading">Frequency Bands (-6 dB to +6 dB)</h3>
+          <h3 class="section-heading">Frequency Bands (-12 dB to +12 dB)</h3>
           <div class="switch-wrap">
             <label for="eq-page-enable" class="sr-only">Enable Equalizer</label>
             <input type="checkbox" id="eq-page-enable" class="switch-input">
@@ -2135,9 +2135,9 @@ const CHANNELS = [
 const EQ_BAND_LABELS = ["60 Hz", "250 Hz", "1 kHz", "4 kHz", "12 kHz"];
 const EQ_PRESETS = {
   flat:  [0, 0, 0, 0, 0],
-  bass:  [4.5, 2.5, 0, -0.5, 1.0],
-  vocal: [-1.5, 1.0, 3.5, 2.5, 0.5],
-  night: [3.0, 1.5, -1.0, 1.5, 3.5],
+  bass:  [8.5, 4.0, -1.5, 0.5, 2.5],
+  vocal: [-3.0, 1.0, 6.0, 5.0, 1.5],
+  night: [5.5, 1.5, -3.0, 3.0, 6.5],
 };
 
 const AUDIO_BEHAVIOR_FIELDS = [
@@ -3018,6 +3018,7 @@ function wireDynamicConfigInputs(rootEl) {
 let _eqBandsBuilt = false;
 let _eqBehBuilt = false;
 let _eqBusyIdx = -1;
+let _eqInputTimer = 0;
 
 function renderEqPage() {
   const eqEnable = $("#eq-page-enable");
@@ -3032,11 +3033,32 @@ function renderEqPage() {
       return `
         <div class="eq-band-row">
           <label for="eq-band-${idx}" class="eq-freq">${freq}</label>
-          <input type="range" id="eq-band-${idx}" class="deck-slider eq-band-slider" data-band-idx="${idx}" min="-6" max="6" step="0.5" value="${val}">
+          <input type="range" id="eq-band-${idx}" class="deck-slider eq-band-slider" data-band-idx="${idx}" min="-12" max="12" step="0.5" value="${val}">
           <output for="eq-band-${idx}" class="eq-db">${val.toFixed(1)} dB</output>
         </div>
       `;
     }).join("");
+
+    const pushCustomEqBands = (live) => {
+      const nextBands = $$(".eq-band-slider", container).map((s) => parseFloat(s.value));
+      const hasNonZero = nextBands.some((v) => Math.abs(v) > 0.01);
+      const wasEnabled = Boolean(cfg?.playback?.equalizer_enabled);
+      const nextEnabled = (!wasEnabled && hasNonZero) ? true : wasEnabled;
+      if (cfg) {
+        (cfg.playback ??= {}).equalizer_bands = nextBands;
+        cfg.playback.equalizer_enabled = nextEnabled;
+      }
+      if (nextEnabled !== wasEnabled) {
+        eqEnable.checked = nextEnabled;
+        renderQuickEqAndDsp();
+      } else if (!live) {
+        renderQuickEqAndDsp();
+      }
+      const playbackPatch = nextEnabled !== wasEnabled
+        ? { equalizer_enabled: nextEnabled, equalizer_bands: nextBands }
+        : { equalizer_bands: nextBands };
+      applyConfigPatch({ playback: playbackPatch }, { silent: true });
+    };
 
     $$(".eq-band-slider", container).forEach((slider) => {
       const out = slider.nextElementSibling;
@@ -3044,12 +3066,20 @@ function renderEqPage() {
       slider.addEventListener("pointerdown", () => { _eqBusyIdx = idx; });
       slider.addEventListener("input", () => {
         out.value = `${parseFloat(slider.value).toFixed(1)} dB`;
+        if (!_eqInputTimer) {
+          _eqInputTimer = setTimeout(() => {
+            _eqInputTimer = 0;
+            pushCustomEqBands(true);
+          }, 80);
+        }
       });
       slider.addEventListener("change", () => {
+        if (_eqInputTimer) {
+          clearTimeout(_eqInputTimer);
+          _eqInputTimer = 0;
+        }
         _eqBusyIdx = -1;
-        const nextBands = $$(".eq-band-slider", container).map((s) => parseFloat(s.value));
-        if (cfg) (cfg.playback ??= {}).equalizer_bands = nextBands;
-        applyConfigPatch({ playback: { equalizer_bands: nextBands } }, { silent: true });
+        pushCustomEqBands(false);
       });
     });
   } else {

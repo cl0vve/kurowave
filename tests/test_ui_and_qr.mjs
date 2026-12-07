@@ -18,6 +18,8 @@ assert(!html.includes('\u2014'), 'Found prohibited em dash in ui/dist/index.html
 assert(!/#(C62835|B2202C|F25460|E63946)|230,\s*57,\s*70/i.test(html), 'Found leftover crimson hex/rgb accent in UI');
 assert(html.includes('--accent-fill: #D4FF00'), 'Missing Touge Chartreuse #D4FF00 theme token');
 assert(html.includes('--accent-ink: #0B0C0E'), 'Missing dark #0B0C0E button ink token');
+assert(html.includes('min="-12" max="12"'), 'Missing [-12, +12] dB EQ slider range');
+assert(html.includes('Frequency Bands (-12 dB to +12 dB)'), 'Missing updated EQ heading range');
 
 const modMatch = html.match(/<script type="module">([\s\S]*?)<\/script>/);
 assert(modMatch, 'Module <script> not found');

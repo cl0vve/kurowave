@@ -305,8 +305,8 @@ void apply_patch(Config& c, const json& j) {
             for (std::size_t i = 0; i < c.playback.equalizer_bands.size() && i < bands->size();
                  ++i) {
                 float b = (*bands)[i].get<float>();
-                if (b < -6.f) b = -6.f;
-                if (b > 6.f)  b =  6.f;
+                if (b < -12.f) b = -12.f;
+                if (b > 12.f)  b =  12.f;
                 c.playback.equalizer_bands[i] = b;
             }
         }

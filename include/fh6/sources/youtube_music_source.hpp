@@ -2,7 +2,6 @@
 
 #include "fh6/audio_source.hpp"
 #include "fh6/config.hpp"
-#include "fh6/playback_dsp.hpp"
 
 #include <atomic>
 #include <cstddef>
@@ -115,7 +114,6 @@ private:
     AuthState auth_ = AuthState::none_required;
     std::atomic<PlaybackState> state_{PlaybackState::stopped};
 
-    EqualizerStage eq_;
     std::atomic<bool> volume_norm_{true};
     std::atomic<bool> prebuffer_next_{true};
 };

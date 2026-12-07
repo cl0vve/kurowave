@@ -12,7 +12,7 @@ struct PlaybackConfig {
     bool quick_station_skip         = false;
     bool volume_normalization       = false;
     bool equalizer_enabled          = false;
-    std::array<float, 5> equalizer_bands{}; // 60 / 250 / 1000 / 4000 / 12000 Hz, [-6, +6] dB
+    std::array<float, 5> equalizer_bands{}; // 60 / 250 / 1000 / 4000 / 12000 Hz, [-12, +12] dB
     bool force_stereo_audio         = true;
     // Pre-spawn the next track's pipeline so transitions (skip / end-of-track)
     // are instant.

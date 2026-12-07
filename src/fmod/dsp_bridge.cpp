@@ -308,16 +308,14 @@ uint32_t __stdcall DSPBridge::read_callback(void* /*dsp_state*/, float* in_buf, 
         return 0;
     }
 
-    // gain<=1.0 + S16 input keeps the float strictly within [-1, 1], but a
-    // misconfigured config.toml could push gain above 1 -- clamp defensively.
-    constexpr float kAmp = 1.0f / 32768.0f;
-    const float scale    = gain * kAmp;
-
     // Pull the ring in chunks: one ring.read() per chunk amortises the
-    // ring's two atomic loads over many frames. 1024 frames = 4 KiB stack,
-    // well under any sane FMOD callback budget.
-    constexpr uint32_t kChunkFrames = 1024;
+    // ring's two atomic loads over many frames. 512 frames = 2 KiB S16 +
+    // 4 KiB float stack, processed live by EqualizerStage right before gain
+    // and soft_clip so slider/preset changes take effect within ~20 ms.
+    constexpr float kAmp            = 1.0f / 32768.0f;
+    constexpr uint32_t kChunkFrames = 512;
     int16_t scratch[kChunkFrames * 2];
+    float stereo[kChunkFrames * 2];
     auto& ring = b->mgr_.ring();
 
     for (uint32_t produced = 0; produced < length;) {
@@ -325,11 +323,17 @@ uint32_t __stdcall DSPBridge::read_callback(void* /*dsp_state*/, float* in_buf, 
         const std::size_t got      = ring.read(scratch, want_frames * 4);
         const uint32_t got_frames  = static_cast<uint32_t>(got / 4);
 
+        if (got_frames > 0) {
+            for (uint32_t f = 0; f < got_frames; ++f) {
+                stereo[f * 2 + 0] = static_cast<float>(scratch[f * 2 + 0]) * kAmp;
+                stereo[f * 2 + 1] = static_cast<float>(scratch[f * 2 + 1]) * kAmp;
+            }
+            b->eq_.process_float(stereo, got_frames);
+        }
+
         for (uint32_t f = 0; f < got_frames; ++f) {
-            const float fl = scratch[f * 2 + 0] * scale;
-            const float fr = scratch[f * 2 + 1] * scale;
-            const float L  = soft_clip(fl);
-            const float R  = soft_clip(fr);
+            const float L = soft_clip(stereo[f * 2 + 0] * gain);
+            const float R = soft_clip(stereo[f * 2 + 1] * gain);
 
             float* o = out_buf + static_cast<std::size_t>(produced + f) * out_ch;
             if (out_ch == 1) {

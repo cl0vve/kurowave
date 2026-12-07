@@ -1,5 +1,6 @@
 #include "fh6/sources/local_file_source.hpp"
 #include "fh6/log.hpp"
+#include "fh6/playback_dsp.hpp"
 #include "fh6/subprocess.hpp"
 
 #include <windows.h>
@@ -409,7 +410,6 @@ void LocalFileSource::pump(RingBuffer& ring) {
                 samples[i] = static_cast<int16_t>(s);
             }
         }
-        eq_.process(samples, frames);
     };
 
     if (dec_->ma_open) {
@@ -561,7 +561,6 @@ void LocalFileSource::set_ffmpeg_path(std::filesystem::path p) {
 
 void LocalFileSource::set_playback_options(const PlaybackConfig& opts) {
     volume_norm_.store(opts.volume_normalization, std::memory_order_release);
-    eq_.set_options(opts.equalizer_enabled, opts.equalizer_bands, (float)kSampleRate);
     const bool prev = prebuffer_next_.exchange(opts.prebuffer_next_track,
                                                 std::memory_order_acq_rel);
     if (prev && !opts.prebuffer_next_track) {

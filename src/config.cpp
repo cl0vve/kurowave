@@ -134,8 +134,8 @@ Config load_config(const std::filesystem::path& path) {
                 double raw     = el.is_floating() ? el.as_floating()
                                                   : static_cast<double>(el.as_integer());
                 float b        = static_cast<float>(raw);
-                if (b < -6.f) b = -6.f;
-                if (b > 6.f)  b =  6.f;
+                if (b < -12.f) b = -12.f;
+                if (b > 12.f)  b =  12.f;
                 cfg.playback.equalizer_bands[i] = b;
             }
         }

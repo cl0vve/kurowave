@@ -2,7 +2,6 @@
 
 #include "fh6/audio_source.hpp"
 #include "fh6/config.hpp"
-#include "fh6/playback_dsp.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -77,7 +76,6 @@ private:
     std::atomic<PlaybackState> state_{PlaybackState::stopped};
     std::atomic<uint64_t> position_ms_{0};
 
-    EqualizerStage eq_;
     std::atomic<bool> volume_norm_{true};
     std::atomic<bool> prebuffer_next_{true};
 };

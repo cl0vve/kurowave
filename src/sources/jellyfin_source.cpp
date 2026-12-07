@@ -450,10 +450,6 @@ void JellyfinSource::set_ffmpeg_path(std::filesystem::path p) {
 }
 
 void JellyfinSource::set_playback_options(const PlaybackConfig& opts) {
-    {
-        std::scoped_lock lk{mu_};
-        eq_.set_options(opts.equalizer_enabled, opts.equalizer_bands, 48000.0f);
-    }
     // loudnorm is in the ffmpeg argv; new state takes effect on the next track.
     volume_norm_.store(opts.volume_normalization, std::memory_order_release);
     const bool prev = prebuffer_next_.exchange(opts.prebuffer_next_track,
@@ -530,7 +526,6 @@ void JellyfinSource::pump(RingBuffer& ring) {
             break;
         }
         const DWORD aligned = (got / 4u) * 4u;
-        if (aligned) eq_.process(reinterpret_cast<int16_t*>(buf), aligned / 4u);
         ring.write(buf, aligned);
         p->bytes_written += aligned;
         avail = avail > got ? avail - got : 0;

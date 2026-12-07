@@ -2,6 +2,7 @@
 
 #include "fh6/fmod/pe_image.hpp"
 #include "fh6/fmod/radio_discovery.hpp"
+#include "fh6/playback_dsp.hpp"
 #include "fh6/ring_buffer.hpp"
 
 #include <atomic>
@@ -89,6 +90,11 @@ public:
         force_stereo_audio_.store(v, std::memory_order_release);
     }
 
+    void set_equalizer(bool enabled, const std::array<float, EqualizerStage::kBands>& bands,
+                       float sample_rate_hz = 48000.0f) {
+        eq_.set_options(enabled, bands, sample_rate_hz);
+    }
+
     uint64_t underruns() const noexcept { return underruns_.load(std::memory_order_relaxed); }
     uint64_t call_count() const noexcept { return calls_.load(std::memory_order_relaxed); }
     uint32_t last_buffer_len() const noexcept { return last_len_.load(std::memory_order_relaxed); }
@@ -127,6 +133,7 @@ private:
     std::atomic<DSPMode> mode_{DSPMode::pcm};
     std::atomic<float> gain_{1.0f};
     std::atomic<bool> force_stereo_audio_{false};
+    EqualizerStage eq_;
 
     std::atomic<uint64_t> underruns_{0};
     std::atomic<uint64_t> calls_{0};

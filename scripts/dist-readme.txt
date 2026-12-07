@@ -88,8 +88,8 @@ A few options live under Settings in the dashboard:
   * Quick station skip: tune the radio knob away and back within 1s to
     skip the current track.
   * Loudness normalization for consistent volume across tracks.
-  * 5-band equalizer (60 Hz / 250 Hz / 1 kHz / 4 kHz / 12 kHz, +/-6 dB
-    per band, applied at 48 kHz before audio reaches the game).
+  * 5-band equalizer (60 Hz / 250 Hz / 1 kHz / 4 kHz / 12 kHz, +/-12 dB
+    per band, applied live at 48 kHz in the audio bridge mixer).
   * Optional now-playing banner on every track change.
 
 Changes save the moment you make them - no need to restart the game.

@@ -267,10 +267,10 @@ void test_playback_dsp_eq_and_loudness() {
     fh6::EqualizerStage eq;
     std::array<int16_t, 512> pcm{};
     for (size_t i = 0; i < 256; ++i) {
-        const float s       = std::sin(2.0f * 3.14159265f * 60.0f * static_cast<float>(i) / 48000.0f);
-        const int16_t v     = static_cast<int16_t>(s * 12000.0f);
-        pcm[2 * i + 0]      = v;
-        pcm[2 * i + 1]      = v;
+        const float s   = std::sin(2.0f * 3.14159265f * 60.0f * static_cast<float>(i) / 48000.0f);
+        const int16_t v = static_cast<int16_t>(s * 12000.0f);
+        pcm[2 * i + 0]  = v;
+        pcm[2 * i + 1]  = v;
     }
 
     auto bypass = pcm;
@@ -282,6 +282,39 @@ void test_playback_dsp_eq_and_loudness() {
     eq.set_options(true, {6.0f, 0.0f, 0.0f, 0.0f, 0.0f}, 48000.0f);
     eq.process(boosted.data(), 256);
     ASSERT_TRUE(boosted != pcm);
+
+    // Steady-state RMS response across 60 Hz, 1 kHz, 12 kHz (4096 frames, tail 1024..4096)
+    auto measure_eq_rms = [](bool enabled, const std::array<float, 5>& bands, float freq_hz) -> double {
+        fh6::EqualizerStage stage;
+        stage.set_options(enabled, bands, 48000.0f);
+        constexpr std::size_t kFrames = 4096;
+        std::vector<int16_t> buf(kFrames * 2);
+        for (std::size_t i = 0; i < kFrames; ++i) {
+            const float s   = std::sin(2.0f * 3.14159265f * freq_hz * static_cast<float>(i) / 48000.0f);
+            const int16_t v = static_cast<int16_t>(s * 8192.0f);
+            buf[2 * i + 0]  = v;
+            buf[2 * i + 1]  = v;
+        }
+        stage.process(buf.data(), kFrames);
+        double sum_sq = 0.0;
+        for (std::size_t i = 1024; i < kFrames; ++i) {
+            const double x = static_cast<double>(buf[2 * i]);
+            sum_sq += x * x;
+        }
+        return std::sqrt(sum_sq / static_cast<double>(kFrames - 1024));
+    };
+
+    const double rms_flat_60  = measure_eq_rms(false, {0, 0, 0, 0, 0}, 60.0f);
+    const double rms_flat_12k = measure_eq_rms(false, {0, 0, 0, 0, 0}, 12000.0f);
+    const double rms_low_60   = measure_eq_rms(true, {8.5f, 0.0f, 0.0f, 0.0f, 0.0f}, 60.0f);
+    const double rms_high_12k = measure_eq_rms(true, {0.0f, 0.0f, 0.0f, 0.0f, 8.0f}, 12000.0f);
+    ASSERT_TRUE(rms_low_60 > rms_flat_60 * 1.45);
+    ASSERT_TRUE(rms_high_12k > rms_flat_12k * 1.35);
+
+    const std::array<float, 5> vocal_bands{-3.0f, 1.0f, 6.0f, 5.0f, 1.5f};
+    const double rms_vocal_1k = measure_eq_rms(true, vocal_bands, 1000.0f);
+    const double rms_vocal_60 = measure_eq_rms(true, vocal_bands, 60.0f);
+    ASSERT_TRUE(rms_vocal_60 > 0.0 && (rms_vocal_1k / rms_vocal_60) > 2.0);
 }
 
 void test_metadata_injector_sso_and_heap() {
@@ -393,6 +426,64 @@ void test_dsp_bridge_pcm_and_gain() {
     ASSERT_TRUE(std::fabs(out[0]) < 1e-6f);
 }
 
+void test_dsp_bridge_live_eq_response() {
+    fh6::AudioSourceManager mgr(131072);
+    fh6::fmod_bridge::FMODFns fns{};
+    fh6::fmod_bridge::DSPBridge bridge(mgr, fns);
+
+    bridge.set_mode(fh6::fmod_bridge::DSPMode::pcm);
+    bridge.set_gain(0.5f);
+    bridge.set_force_stereo_audio(true);
+
+    // Pre-fill ring ONCE with 12288 frames of continuous 60 Hz S16 stereo sine
+    constexpr std::size_t kBlockFrames = 4096;
+    constexpr std::size_t kTotalFrames = kBlockFrames * 3;
+    std::vector<int16_t> pcm(kTotalFrames * 2);
+    for (std::size_t i = 0; i < kTotalFrames; ++i) {
+        const float s   = std::sin(2.0f * 3.14159265f * 60.0f * static_cast<float>(i) / 48000.0f);
+        const int16_t v = static_cast<int16_t>(s * 10000.0f);
+        pcm[2 * i + 0]  = v;
+        pcm[2 * i + 1]  = v;
+    }
+    ASSERT_EQ(mgr.ring().write(pcm.data(), pcm.size() * sizeof(int16_t)), pcm.size() * sizeof(int16_t));
+
+    auto tail_rms = [&](std::vector<float>& out) {
+        double sum_sq = 0.0;
+        for (std::size_t i = 1024; i < kBlockFrames; ++i) {
+            const double x = static_cast<double>(out[2 * i]);
+            sum_sq += x * x;
+        }
+        return std::sqrt(sum_sq / static_cast<double>(kBlockFrames - 1024));
+    };
+
+    std::vector<float> dummy_in(kBlockFrames * 2, 0.0f);
+    std::vector<float> out(kBlockFrames * 2, 0.0f);
+    int32_t out_ch = 0;
+
+    // Block 1: EQ disabled (flat reference)
+    bridge.set_equalizer(false, {0.0f, 0.0f, 0.0f, 0.0f, 0.0f});
+    ASSERT_EQ(fh6::fmod_bridge::DSPBridge::read_callback(
+                  nullptr, dummy_in.data(), out.data(), kBlockFrames, 2, &out_ch),
+              uint32_t{0});
+    const double rms_flat = tail_rms(out);
+
+    // Block 2: Switch EQ boost live WITHOUT touching RingBuffer (instant effect)
+    bridge.set_equalizer(true, {10.0f, 0.0f, 0.0f, 0.0f, 0.0f});
+    ASSERT_EQ(fh6::fmod_bridge::DSPBridge::read_callback(
+                  nullptr, dummy_in.data(), out.data(), kBlockFrames, 2, &out_ch),
+              uint32_t{0});
+    const double rms_boost = tail_rms(out);
+    ASSERT_TRUE(rms_boost > rms_flat * 1.45);
+
+    // Block 3: Switch EQ cut live WITHOUT touching RingBuffer
+    bridge.set_equalizer(true, {-10.0f, 0.0f, 0.0f, 0.0f, 0.0f});
+    ASSERT_EQ(fh6::fmod_bridge::DSPBridge::read_callback(
+                  nullptr, dummy_in.data(), out.data(), kBlockFrames, 2, &out_ch),
+              uint32_t{0});
+    const double rms_cut = tail_rms(out);
+    ASSERT_TRUE(rms_cut < rms_flat * 0.55);
+}
+
 void test_http_server_and_ui_contract() {
     namespace fs = std::filesystem;
     const fs::path tmp_cfg = fs::temp_directory_path() / "kurowave_http_test_config.toml";
@@ -461,15 +552,15 @@ void test_http_server_and_ui_contract() {
     ASSERT_EQ(opt_r.status, 200);
     ASSERT_TRUE(std::fabs(bridge.gain() - 1.0f) < 1e-5f);
 
-    // PUT /api/config clamps EQ bands to [-6, +6], ignores invalid race_start_playback,
+    // PUT /api/config clamps EQ bands to [-12, +12], ignores invalid race_start_playback,
     // and persists media_hotkeys + valid saved_playlists
     auto put_r = http_request(
         port, "PUT", "/api/config",
-        R"({"playback":{"equalizer_enabled":true,"equalizer_bands":[12.0,-15.0,0,1.5,3],"race_start_playback":"bogus","media_hotkeys":false},"saved_playlists":[{"name":"Touge Night","source":"spotify","url":"https://open.spotify.com/playlist/xyz"},{"name":"Bad","source":"local_files","url":"ignored"}]})");
+        R"({"playback":{"equalizer_enabled":true,"equalizer_bands":[20.0,-25.0,0,1.5,3],"race_start_playback":"bogus","media_hotkeys":false},"saved_playlists":[{"name":"Touge Night","source":"spotify","url":"https://open.spotify.com/playlist/xyz"},{"name":"Bad","source":"local_files","url":"ignored"}]})");
     ASSERT_EQ(put_r.status, 200);
     auto cj = nlohmann::json::parse(put_r.body);
-    ASSERT_TRUE(std::fabs(cj["playback"]["equalizer_bands"][0].get<float>() - 6.0f) < 1e-4f);
-    ASSERT_TRUE(std::fabs(cj["playback"]["equalizer_bands"][1].get<float>() + 6.0f) < 1e-4f);
+    ASSERT_TRUE(std::fabs(cj["playback"]["equalizer_bands"][0].get<float>() - 12.0f) < 1e-4f);
+    ASSERT_TRUE(std::fabs(cj["playback"]["equalizer_bands"][1].get<float>() + 12.0f) < 1e-4f);
     ASSERT_EQ(cj["playback"]["race_start_playback"].get<std::string>(), std::string("ignore"));
     ASSERT_EQ(cj["playback"]["media_hotkeys"].get<bool>(), false);
     ASSERT_EQ(cj["saved_playlists"].size(), std::size_t{1});
@@ -795,6 +886,7 @@ int main() {
     run_test("MetadataInjector SSO and VirtualAlloc heap swap", test_metadata_injector_sso_and_heap);
     run_test("Config TOML round-trip and ConfigStore patch", test_config_roundtrip_and_store);
     run_test("DSPBridge PCM callback, gain scaling, and silence mode", test_dsp_bridge_pcm_and_gain);
+    run_test("DSPBridge applies live EQ directly without RingBuffer lag", test_dsp_bridge_live_eq_response);
     run_test("HttpServer live UI serving, API clamping, and SSE", test_http_server_and_ui_contract);
     run_test("LocalFileSource real WAV decoding, EQ, and RingBuffer pump", test_local_file_source_wav_decode);
     run_test("PEImage parser and SigScanner safe negative lookups", test_pe_image_and_sig_scanner);

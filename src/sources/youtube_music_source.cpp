@@ -689,8 +689,6 @@ TrackInfo YouTubeMusicSource::current_track() const {
 }
 
 void YouTubeMusicSource::set_playback_options(const PlaybackConfig& opts) {
-    // 48 kHz matches the ffmpeg pipe.
-    eq_.set_options(opts.equalizer_enabled, opts.equalizer_bands, 48000.0f);
     // loudnorm is in the ffmpeg argv; the new state is picked up on the next
     // start_pipe_locked() (track change). Same per-track granularity as
     // local-files ReplayGain -- not re-fetching the current YT track.
@@ -910,7 +908,6 @@ void YouTubeMusicSource::pump(RingBuffer& ring) {
         }
         const DWORD aligned = (got / 4u) * 4u;
         if (aligned) {
-            eq_.process(reinterpret_cast<int16_t*>(buf), aligned / 4u);
             p->last_pcm_at = std::chrono::steady_clock::now();
         }
         ring.write(buf, aligned);
